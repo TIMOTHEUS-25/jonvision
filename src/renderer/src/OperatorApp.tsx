@@ -3,15 +3,17 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { LoadingArea, Spinner } from './components/controls'
 import { NavBar } from './components/NavBar'
+import { QuickFind } from './components/QuickFind'
 import { MusicPage } from './pages/MusicPage'
 import { NotesPage } from './pages/NotesPage'
 import { PresentPage } from './pages/PresentPage'
 import { useAudioOutput } from './stores/audioOutput'
-import { filterItems, useLibrary } from './stores/library'
+import { useLibrary } from './stores/library'
 import { useLive } from './stores/live'
 import { useLiveState } from './stores/liveState'
 import { useMusic } from './stores/music'
-import { importPaths, importWithDialog, useUI } from './stores/ui'
+import { currentFolderId, importPaths, importWithDialog, useUI } from './stores/ui'
+import { getVisibleItems, openFolder, revealFolder } from './stores/views'
 
 export function OperatorApp(): React.JSX.Element {
   const page = useUI((s) => s.page)
@@ -30,9 +32,45 @@ export function OperatorApp(): React.JSX.Element {
 
     const offMenu = api.onMenu((event) => {
       const ui = useUI.getState()
-      if (event.type === 'import') void importWithDialog()
-      else if (event.type === 'nav') ui.setPage(event.page)
-      else if (event.type === 'rename') ui.setRenaming(event.id)
+      switch (event.type) {
+        case 'import':
+          return void importWithDialog()
+        case 'nav':
+          return ui.setPage(event.page)
+        case 'rename':
+          return ui.setRenaming(event.id)
+        case 'renameFolder': {
+          // Show the folder in the sidebar (expanding its parents) and name it in place.
+          const folder = useLibrary.getState().foldersById.get(event.id)
+          if (folder?.parentId) openFolder(folder.parentId)
+          revealFolder(event.id)
+          ui.setPage('present')
+          return ui.setRenamingFolder(event.id)
+        }
+        case 'renameTag':
+          ui.setPage('present')
+          return ui.setRenamingTag(event.id)
+        case 'newTag':
+          ui.setPage('present')
+          return ui.openNewTag(event.itemIds)
+        case 'newFolder': {
+          const parent = currentFolderId()
+          void api.library.createFolder('New Folder', parent).then((f) => {
+            if (parent) useUI.getState().toggleExpanded(parent, true)
+            useUI.getState().setPage('present')
+            useUI.getState().setRenamingFolder(f.id)
+          })
+          return
+        }
+        case 'quickFind':
+          return ui.setQuickFind(true)
+        case 'selectAll': {
+          const el = document.activeElement
+          if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return el.select()
+          if (ui.page === 'present') ui.selectAll(getVisibleItems().map((i) => i.id))
+          return
+        }
+      }
     })
     const offProgress = api.library.onProgress((p) => {
       useUI.getState().setProgress(p.current ? p : null)
@@ -57,6 +95,7 @@ export function OperatorApp(): React.JSX.Element {
         </Suspense>
       </main>
       <DropOverlay />
+      <QuickFind />
       <Toasts />
     </div>
   )
@@ -84,6 +123,11 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>): void
         searchRef.current?.select()
         return
       }
+      if (e.metaKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        useUI.getState().setQuickFind(true)
+        return
+      }
       if (isTextField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
 
       const live = useLive.getState()
@@ -106,8 +150,7 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>): void
         case 'ArrowLeft': {
           if (ui.page !== 'present') return
           e.preventDefault()
-          const list = filterItems(useLibrary.getState().items, ui.filter, ui.presentSearch)
-          live.step(e.key === 'ArrowRight' ? 1 : -1, list)
+          live.step(e.key === 'ArrowRight' ? 1 : -1, getVisibleItems())
           break
         }
       }
@@ -129,6 +172,10 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>): void
 
 function DropOverlay(): React.JSX.Element | null {
   const [dragging, setDragging] = useState(false)
+  const target = useLibrary((s) => {
+    const id = currentFolderId()
+    return id ? s.foldersById.get(id)?.name : undefined
+  })
 
   useEffect(() => {
     let depth = 0
@@ -144,13 +191,15 @@ function DropOverlay(): React.JSX.Element | null {
       if (depth === 0) setDragging(false)
     }
     const onOver = (e: DragEvent): void => {
+      if (e.defaultPrevented) return // a folder, tag or Favourites row is handling it
       e.preventDefault()
       if (e.dataTransfer) e.dataTransfer.dropEffect = hasFiles(e) ? 'copy' : 'none'
     }
     const onDrop = (e: DragEvent): void => {
-      e.preventDefault()
       depth = 0
       setDragging(false)
+      if (e.defaultPrevented) return
+      e.preventDefault()
       const files = Array.from(e.dataTransfer?.files ?? [])
       const paths = files.map((f) => api.getPathForFile(f)).filter(Boolean)
       if (paths.length) void importPaths(paths)
@@ -171,9 +220,11 @@ function DropOverlay(): React.JSX.Element | null {
   return (
     <div className="drop-overlay">
       <div className="drop-card">
-        <Upload size={34} />
-        <h2>Drop to add to JonVision</h2>
-        <p>Images, video and music are sorted into their tabs automatically. Folders work too.</p>
+        <Upload size={22} />
+        <div>
+          <h2>{target ? `Drop to add to “${target}”` : 'Drop to add to JonVision'}</h2>
+          <p>Sorted into Images, Video and Music automatically. Or drop onto any folder in the sidebar.</p>
+        </div>
       </div>
     </div>
   )

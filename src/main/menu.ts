@@ -14,12 +14,27 @@ export function buildAppMenu(h: Handlers): void {
       label: 'File',
       submenu: [
         { label: 'Import Media…', accelerator: 'CmdOrCtrl+I', click: () => h.send({ type: 'import' }) },
+        { label: 'New Folder', accelerator: 'CmdOrCtrl+Shift+N', click: () => h.send({ type: 'newFolder' }) },
         { label: 'Show Library in Finder', click: h.openLibraryFolder },
         { type: 'separator' },
         { role: 'close' }
       ]
     },
-    { role: 'editMenu' },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        // Selects text in a text field, or every item in the library grid.
+        { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: () => h.send({ type: 'selectAll' }) },
+        { type: 'separator' },
+        { label: 'Quick Find…', accelerator: 'CmdOrCtrl+K', click: () => h.send({ type: 'quickFind' }) }
+      ]
+    },
     {
       label: 'View',
       submenu: [

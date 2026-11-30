@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItemConstructorOptions, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import type { ItemPatch } from '../shared/api'
 import type { AppSettings, ImportProgress, LiveState, MenuEvent, VideoCommand, VideoStatus } from '../shared/types'
+import { createContextMenus } from './contextMenus'
 import { Library } from './library'
 import { buildAppMenu } from './menu'
 import { Presentation } from './presentation'
@@ -23,6 +24,7 @@ let splashShownAt = 0
 let revealed = false
 let library: Library
 let presentation: Presentation
+let menus: ReturnType<typeof createContextMenus>
 let quitConfirmed = false
 
 function createWindow(options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
@@ -142,8 +144,8 @@ function createOperator(): void {
     y: Math.round(area.y + (area.height - height) / 2),
     width,
     height,
-    minWidth: 960,
-    minHeight: 600,
+    minWidth: 1024,
+    minHeight: 620,
     title: 'JonVision',
     show: false,
     backgroundColor: '#111215',
@@ -175,44 +177,13 @@ function createOperator(): void {
   loadView(win, 'operator')
 }
 
-function showItemMenu(id: string): void {
-  const item = library.get(id)
-  if (!item || !operator) return
-  const isStandby = library.data.standbyId === id
-  const template: MenuItemConstructorOptions[] = [{ label: 'Rename…', click: () => sendMenu({ type: 'rename', id }) }]
-  if (item.type === 'image') {
-    template.push({
-      label: isStandby ? 'Stop Using as Standby Screen' : 'Use as Standby Screen',
-      click: () => library.setStandby(isStandby ? null : id)
-    })
-  }
-  template.push(
-    { label: 'Show in Finder', click: () => library.reveal(id) },
-    { type: 'separator' },
-    { label: 'Remove from Library…', click: () => void confirmRemove(id) }
-  )
-  Menu.buildFromTemplate(template).popup({ window: operator })
-}
-
-async function confirmRemove(id: string): Promise<void> {
-  const item = library.get(id)
-  if (!item || !operator) return
-  const { response } = await dialog.showMessageBox(operator, {
-    type: 'warning',
-    message: `Remove “${item.name}” from JonVision?`,
-    detail: 'The file will be moved to the Trash.',
-    buttons: ['Move to Trash', 'Cancel'],
-    defaultId: 0,
-    cancelId: 1
-  })
-  if (response === 0) await library.remove(id)
-}
-
 function registerIpc(): void {
   ipcMain.on('app:ready', () => revealOperator())
   ipcMain.handle('library:get', () => library.snapshot())
-  ipcMain.handle('library:import', (_e, paths: string[]) => library.importPaths(paths, sendProgress))
-  ipcMain.handle('library:importDialog', async () => {
+  ipcMain.handle('library:import', (_e, paths: string[], folderId: string | null) =>
+    library.importPaths(paths, folderId, sendProgress)
+  )
+  ipcMain.handle('library:importDialog', async (_e, folderId: string | null) => {
     if (!operator) return null
     const r = await dialog.showOpenDialog(operator, {
       title: 'Import Media',
@@ -220,11 +191,30 @@ function registerIpc(): void {
       properties: ['openFile', 'openDirectory', 'multiSelections']
     })
     if (r.canceled || !r.filePaths.length) return null
-    return library.importPaths(r.filePaths, sendProgress)
+    return library.importPaths(r.filePaths, folderId, sendProgress)
   })
   ipcMain.handle('library:update', (_e, id: string, patch: ItemPatch) => library.update(id, patch))
-  ipcMain.on('library:contextMenu', (_e, id: string) => showItemMenu(id))
+  ipcMain.on('library:contextMenu', (_e, ids: string[], ctx: { folderId: string | null }) => menus.itemMenu(ids, ctx))
+  ipcMain.on('library:folderMenu', (_e, id: string) => menus.folderMenu(id))
+  ipcMain.on('library:tagMenu', (_e, id: string) => menus.tagMenu(id))
   ipcMain.on('library:openFolder', () => void shell.openPath(library.root))
+  ipcMain.handle('library:setFavorite', (_e, ids: string[], on: boolean) => library.setFavorite(ids, on))
+  ipcMain.handle('library:setTag', (_e, ids: string[], tagId: string, on: boolean) => library.setTag(ids, tagId, on))
+  ipcMain.handle('library:addToFolder', (_e, ids: string[], folderId: string, moveFrom: string | null) =>
+    library.addToFolder(ids, folderId, moveFrom)
+  )
+  ipcMain.handle('library:removeFromFolder', (_e, ids: string[], folderId: string) =>
+    library.removeFromFolder(ids, folderId)
+  )
+  ipcMain.handle('library:createFolder', (_e, name: string, parentId: string | null) =>
+    library.createFolder(name, parentId)
+  )
+  ipcMain.handle('library:renameFolder', (_e, id: string, name: string) => library.renameFolder(id, name))
+  ipcMain.handle('library:moveFolder', (_e, id: string, parentId: string | null) => library.moveFolder(id, parentId))
+  ipcMain.handle('library:createTag', (_e, name: string, color: string) => library.createTag(name, color))
+  ipcMain.handle('library:updateTag', (_e, id: string, patch: { name?: string; color?: string }) =>
+    library.updateTag(id, patch)
+  )
 
   ipcMain.on('live:set', (_e, state: LiveState) => presentation.setLive(state))
   ipcMain.handle('live:get', () => presentation.liveState)
@@ -255,6 +245,7 @@ if (!app.requestSingleInstanceLock()) {
     library = new Library(root, (snapshot) => sendToOperator('library:changed', snapshot))
     await library.load()
     handleMediaProtocol(() => library.root)
+    menus = createContextMenus({ library, getWindow: () => operator, send: sendMenu })
 
     presentation = new Presentation({
       getOperator: () => operator,

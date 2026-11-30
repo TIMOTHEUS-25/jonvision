@@ -6,7 +6,7 @@ A simple presenter for running D&D sessions. The laptop shows the controls; a se
 
 ### Installing
 
-1. Open `JonVision-0.1.0-universal.dmg` and drag **JonVision** into **Applications**.
+1. Open `JonVision-0.2.0-universal.dmg` and drag **JonVision** into **Applications**.
 2. The first time you open it, macOS will say it can't check the developer. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
    - If macOS says the app is "damaged", open Terminal and run `xattr -cr /Applications/JonVision.app`, then open it again.
 3. When asked, allow access to your Documents folder. Your library lives in `Documents/JonVision Library`.
@@ -17,7 +17,16 @@ A simple presenter for running D&D sessions. The laptop shows the controls; a se
 - **Drag files into the window.** Pictures, videos and music are sorted into their tabs automatically. You can drop whole folders too.
 - **Click a picture or video** to show it full screen on the players' screen. **Click music** to play it.
 - **Sound** goes to the screen's own speakers when it has them. If you hear nothing, change **Sound** at the bottom right to your Mac's speakers.
-- **Right-click** anything to rename it, use it as the **Standby Screen** (what players see when nothing is live), show it in Finder, or remove it.
+- **Right-click** anything to rename it, tag it, file it, use it as the **Standby Screen** (what players see when nothing is live), show it in Finder, or remove it.
+
+### Organising
+
+- **Folders:** press **+** next to Folders, or drop a folder from Finder (its subfolders come too). Drop files while a folder is open, or onto a folder in the sidebar, to put them there.
+- **Drag** anything onto a folder or tag in the sidebar. Dragging out of a folder moves it; hold **⌥** to keep it in both.
+- **Select several** with ⌘-click or ⇧-click, then drag them or right-click.
+- **Tags:** press **+** next to Tags and pick a colour; a name is optional. Or right-click anything → Tags.
+- **Favourites:** click the ☆ on any picture. **Recent** shows what you've shown or played lately.
+- **Quick Find (⌘K):** type part of a name, tag or folder and press Enter to show it, play it or open it.
 
 | Key | What it does |
 | --- | --- |
@@ -27,7 +36,11 @@ A simple presenter for running D&D sessions. The laptop shows the controls; a se
 | **Space** | Play/pause the video on screen, or the music if no video is showing |
 | **← →** | Show the previous / next picture or video |
 | **⌘1 ⌘2 ⌘3** | Present / Music / Notes |
-| **⌘F** | Search |
+| **⌘K** | Quick Find: find anything and show it |
+| **⌘F** | Search what's on screen in the library |
+| **⌘-click / ⇧-click** | Select several items |
+| **⌘A** | Select everything in view |
+| **⇧⌘N** | New folder |
 | **⌘I** | Import files |
 
 ## For developers
@@ -48,11 +61,14 @@ Built with Electron, React and TypeScript (electron-vite). Builds are ad-hoc sig
 | `src/main/library.ts` | Import, auto-sorting, HEIC/AIFF conversion, thumbnails, `library.json` |
 | `src/main/protocol.ts` | `jv://media/…` file serving with range requests (video seeking) |
 | `src/renderer/src/components/Stage.tsx` | What players see, used both for the output window and the live preview |
-| `src/renderer/src/stores/` | Library, live screen, music, audio output and UI state |
+| `src/main/contextMenus.ts` | Right-click menus for items, folders and tags |
+| `src/renderer/src/components/Sidebar.tsx` | Library, folder tree and tags |
+| `src/renderer/src/components/QuickFind.tsx` | ⌘K Quick Find |
+| `src/renderer/src/stores/` | Library, views, live screen, music, audio output and UI state |
 
 **The library** is a normal folder (`Images/`, `Video/`, `Music/`, `.thumbs/`, `library.json`). Back it up by copying the folder. Set `JONVISION_LIBRARY=/some/path` to use a different one.
 
-**Automated check:** this imports sample files, sends a picture and a video to the screen, tests Blackout, standby and music, saves screenshots, then quits. By default it uses a test window. Add `JV_SMOKE_EXTERNAL=1` to use the real second screen instead; it takes the screen over for about 20 seconds and checks the window covers it and that sound is routed to it.
+**Automated check:** this imports sample files, sends a picture and a video to the screen, tests Blackout, standby and music, then folders, tags, Favourites, Quick Find and drag-and-drop, saves screenshots, then quits. By default it uses a test window. Add `JV_SMOKE_EXTERNAL=1` to use the real second screen instead; it takes the screen over for about 20 seconds and checks the window covers it and that sound is routed to it.
 
 ```sh
 npm run build
@@ -62,7 +78,7 @@ JONVISION_LIBRARY=/tmp/jv-lib JV_SMOKE=/tmp/jv-shots JV_SMOKE_IMPORT=/path/to/sa
 ## Roadmap
 
 - **Phase 1, done:** second-screen output, drag-and-drop library, one-click live, fades, Blackout/Clear, standby screen, video controls, music player, sound routed to the screen's speakers, splash screen and loading spinners.
-- **Phase 2, organise:** nested folders, colour/name tags, ⌘K search, Recent and Favourites.
+- **Phase 2, done:** nested folders (Finder folders kept as folders), colour/name tags, Favourites, Recent, ⌘K Quick Find, multi-select and drag-and-drop.
 - **Phase 3, notes:** rich-text notes with images, saved in the app and exportable.
 - **Phase 4, tie it together:** show/play buttons inside notes, text to screen, ambience layer, auto-duck, soundboard, YouTube player.
 - **Phase 5, map tools:** zoom and pan the live view, fog of war.

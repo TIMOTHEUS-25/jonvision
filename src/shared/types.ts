@@ -39,7 +39,9 @@ export interface Folder {
 
 export interface Tag {
   id: string
+  /** May be empty: the tag is then called by its colour. */
   name: string
+  /** A key from TAG_COLORS, e.g. "red". */
   color: string
 }
 
@@ -65,6 +67,8 @@ export interface ImportResult {
   added: MediaItem[]
   duplicates: string[]
   skipped: { name: string; reason: string }[]
+  /** Names of the folders the import went into (dropped Finder folders, or the open folder). */
+  folders: string[]
 }
 
 export interface ImportProgress {
@@ -137,3 +141,9 @@ export type MenuEvent =
   | { type: 'import' }
   | { type: 'nav'; page: 'present' | 'music' | 'notes' }
   | { type: 'rename'; id: string }
+  | { type: 'renameFolder'; id: string }
+  | { type: 'renameTag'; id: string }
+  | { type: 'newTag'; itemIds: string[] }
+  | { type: 'newFolder' }
+  | { type: 'quickFind' }
+  | { type: 'selectAll' }

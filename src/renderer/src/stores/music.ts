@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { mediaUrl } from '../api'
+import { api, mediaUrl } from '../api'
 import { clamp01 } from '../format'
 import { useLibrary } from './library'
 import { useUI } from './ui'
@@ -58,6 +58,9 @@ function cancelFade(): void {
 
 // Each user action bumps this; async work checks it to avoid acting on stale intent.
 let action = 0
+// Whether the user wants music playing. A track ending mid-fade-out must not
+// undo a pause, so auto-advance checks this rather than the element's state.
+let wantPlaying = false
 
 export const useMusic = create<MusicStore>((set, get) => ({
   currentId: null,
@@ -79,6 +82,7 @@ export const useMusic = create<MusicStore>((set, get) => ({
       // Clicking the current track toggles it.
       return get().toggle()
     }
+    wantPlaying = true
     if (!audio.paused) {
       await fadeTo(0, 250)
       if (mine !== action) return
@@ -94,6 +98,7 @@ export const useMusic = create<MusicStore>((set, get) => ({
     })
     audio.src = mediaUrl(item.file)
     audio.loop = get().repeat === 'one'
+    void api.library.update(id, { lastUsedAt: Date.now() })
     audio.volume = 0
     try {
       await audio.play()
@@ -117,6 +122,7 @@ export const useMusic = create<MusicStore>((set, get) => ({
     }
     const mine = ++action
     if (audio.paused) {
+      wantPlaying = true
       set({ playing: true })
       audio.volume = 0
       try {
@@ -127,6 +133,7 @@ export const useMusic = create<MusicStore>((set, get) => ({
       }
       if (mine === action) void fadeTo(get().volume, 300)
     } else {
+      wantPlaying = false
       set({ playing: false })
       await fadeTo(0, 300)
       if (mine === action) audio.pause()
@@ -172,6 +179,7 @@ export const useMusic = create<MusicStore>((set, get) => ({
 
   stop: () => {
     ++action
+    wantPlaying = false
     cancelFade()
     audio.pause()
     audio.currentTime = 0
@@ -191,7 +199,9 @@ audio.addEventListener('error', () => useMusic.setState({ loading: false }))
 
 // Lets automated checks confirm where music is routed.
 Object.assign(window, { jvDebug: { musicSinkId: () => (audio as HTMLAudioElement & { sinkId?: string }).sinkId ?? '' } })
-audio.addEventListener('ended', () => useMusic.getState().next())
+audio.addEventListener('ended', () => {
+  if (wantPlaying) useMusic.getState().next()
+})
 
 // Stop if the playing track is removed from the library.
 useLibrary.subscribe((lib) => {

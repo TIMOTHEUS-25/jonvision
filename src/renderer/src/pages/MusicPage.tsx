@@ -112,7 +112,7 @@ export function MusicPage({ searchRef }: { searchRef: React.Ref<HTMLInputElement
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault()
-                  api.library.showContextMenu(t.id)
+                  api.library.showContextMenu([t.id], { folderId: null })
                 }}
               >
                 <span className="track-num">

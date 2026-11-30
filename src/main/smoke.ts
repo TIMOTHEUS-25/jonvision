@@ -48,7 +48,7 @@ export async function runSmoke(opts: {
     js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true }))`)
 
   if (opts.importPaths.length) {
-    const r = await library.importPaths(opts.importPaths, () => {})
+    const r = await library.importPaths(opts.importPaths, null, () => {})
     log('import', JSON.stringify({ added: r.added.map((i) => i.file), duplicates: r.duplicates, skipped: r.skipped }))
     await wait(150)
     await capture(operator, '1a-thumbnails-loading.png')
@@ -121,5 +121,136 @@ export async function runSmoke(opts: {
   await key(' ')
   await wait(500)
 
+  await organisationChecks({ operator, library, presentation, capture, js })
+
   app.quit()
+}
+
+/** Phase 2: folders from Finder folders, tags, favourites, folder view, Quick Find, multi-select. */
+async function organisationChecks(ctx: {
+  operator: BrowserWindow
+  library: Library
+  presentation: Presentation
+  capture: (win: BrowserWindow | null, name: string) => Promise<void>
+  js: (code: string) => Promise<unknown>
+}): Promise<void> {
+  const { operator, library, presentation, capture, js } = ctx
+  const byName = (name: string): string | undefined => library.data.items.find((i) => i.name === name)?.id
+  const folderNamed = (name: string): string | undefined => library.data.folders.find((f) => f.name === name)?.id
+
+  log('folders', JSON.stringify(library.data.folders.map((f) => library.folderPath(f.id)).sort()))
+  for (const item of library.data.items) {
+    log('  item', item.name, '→', item.folderIds.map((id) => library.folderPath(id)).join(', ') || '(no folder)')
+  }
+
+  // Tags and favourites.
+  const combat = library.createTag('Combat', 'red')
+  const blue = library.createTag('', 'blue')
+  const dragon = byName('Dragon Lair')
+  const ocean = byName('Ocean Waves')
+  const tavern = byName('Tavern')
+  if (dragon && ocean) library.setTag([dragon, ocean], combat.id, true)
+  if (tavern) {
+    library.setTag([tavern], blue.id, true)
+    library.setFavorite([tavern], true)
+  }
+
+  // Dropping an already-imported file into a folder files it there instead of duplicating it.
+  const strahd = folderNamed('Curse of Strahd')
+  if (strahd && tavern) {
+    const r = await library.importPaths(
+      [path.join(path.dirname(process.env.JV_SMOKE_IMPORT?.split('\n')[0] ?? ''), 'Tavern.heic')],
+      strahd,
+      () => {}
+    )
+    log('re-import into folder', JSON.stringify({ added: r.added.length, duplicates: r.duplicates, folders: r.folders }))
+    log('Tavern now in', library.get(tavern)?.folderIds.map((id) => library.folderPath(id)))
+  }
+
+  operator.webContents.send('menu', { type: 'nav', page: 'present' })
+  await wait(500)
+  if (strahd) {
+    log('opened folder', await js(`(() => { const el = document.querySelector('[data-folder-id="${strahd}"]'); el?.click(); return !!el })()`))
+  }
+  await wait(900)
+  await capture(operator, '5-folder.png')
+  log('header', await js(`document.querySelector('.view-title')?.textContent`))
+  log('tiles', await js(`[...document.querySelectorAll('.folder-tile .card-name-text')].map(e => e.textContent)`))
+  log('cards', await js(`[...document.querySelectorAll('.card[data-item-id] .card-name-text')].map(e => e.textContent)`))
+
+  // ⌘-click two cards to select them.
+  await js(`(() => {
+    const cards = [...document.querySelectorAll('.card[data-item-id]')].slice(0, 2)
+    cards.forEach(c => c.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })))
+  })()`)
+  await wait(400)
+  await capture(operator, '6-selection.png')
+  log('selection chip', await js(`document.querySelector('.selection-chip')?.textContent ?? null`))
+
+  // Tag view.
+  await js(`document.querySelector('[data-tag-id="${combat.id}"]')?.click()`)
+  await wait(500)
+  log('tag view cards', await js(`[...document.querySelectorAll('.card[data-item-id] .card-name-text')].map(e => e.textContent)`))
+
+  // Quick Find: type "drag", press Enter, the Dragon Lair goes live.
+  operator.webContents.send('menu', { type: 'quickFind' })
+  await wait(300)
+  operator.webContents.insertText('drag')
+  await wait(400)
+  await capture(operator, '7-quickfind.png')
+  log('quick find results', await js(`[...document.querySelectorAll('.qf-row .qf-name')].map(e => e.textContent)`))
+  await js(`document.querySelector('.qf-input input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`)
+  await wait(1500)
+  log('live after quick find', await js(`document.querySelector('.now-label')?.textContent`))
+  await capture(presentation.win, '7-output-after-quickfind.png')
+
+  // Favourites view.
+  await js(`[...document.querySelectorAll('.side-row')].find(r => r.textContent.startsWith('Favourites'))?.click()`)
+  await wait(400)
+  log('favourites cards', await js(`[...document.querySelectorAll('.card[data-item-id] .card-name-text')].map(e => e.textContent)`))
+  await capture(operator, '8-favourites.png')
+
+  // The new-tag form (as opened from right-click → Tags → New Tag…), then naming a folder in place.
+  if (dragon) operator.webContents.send('menu', { type: 'newTag', itemIds: [dragon] })
+  await wait(400)
+  operator.webContents.insertText('Boss')
+  await wait(200)
+  await capture(operator, '9-new-tag.png')
+  await js(`document.querySelector('.new-tag input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`)
+  await wait(500)
+  log('tags now', JSON.stringify(library.data.tags.map((t) => t.name || `(${t.color})`)))
+  log('Dragon Lair tags', library.get(dragon ?? '')?.tagIds.map((id) => library.tag(id)?.name || library.tag(id)?.color))
+  const maps = folderNamed('Maps')
+  if (maps) operator.webContents.send('menu', { type: 'renameFolder', id: maps })
+  await wait(500)
+  await capture(operator, '10-rename-folder.png')
+  await js(`document.activeElement?.blur()`)
+  await wait(300)
+
+  // Drag and drop, using the same events a real drag fires.
+  const dragTo = (cardName: string, targetSelector: string): Promise<unknown> =>
+    js(`(() => {
+      const card = [...document.querySelectorAll('.card[data-item-id]')].find(c => c.textContent.includes(${JSON.stringify(cardName)}))
+      const target = document.querySelector(${JSON.stringify(targetSelector)})
+      if (!card || !target) return 'missing card or target'
+      const dt = new DataTransfer()
+      card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }))
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }))
+      }
+      return 'dropped'
+    })()`)
+  const musicFolder = library.data.folders.find((f) => f.name === 'Music' && f.parentId === strahd)?.id
+  const boss = library.data.tags.find((t) => t.name === 'Boss')?.id
+  if (musicFolder && tavern) {
+    log('drag Tavern onto Music folder:', await dragTo('Tavern', `[data-folder-id="${musicFolder}"]`))
+    await wait(500)
+    log('Tavern now in', library.get(tavern)?.folderIds.map((id) => library.folderPath(id)))
+  }
+  if (boss && ocean) {
+    log('drag Ocean Waves onto Boss tag:', await dragTo('Ocean Waves', `[data-tag-id="${boss}"]`))
+    await wait(500)
+    log('Ocean Waves tags', library.get(ocean)?.tagIds.map((id) => library.tag(id)?.name))
+  }
+  await capture(operator, '11-after-drag.png')
 }

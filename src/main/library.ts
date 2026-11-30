@@ -6,14 +6,17 @@ import fsp from 'fs/promises'
 import path from 'path'
 import { promisify } from 'util'
 import type {
+  Folder,
   ImportProgress,
   ImportResult,
   LibraryData,
   LibrarySnapshot,
   MediaItem,
-  MediaType
+  MediaType,
+  Tag
 } from '../shared/types'
 import type { ItemPatch } from '../shared/api'
+import { byName } from '../shared/tags'
 
 const execFileP = promisify(execFile)
 
@@ -154,54 +157,123 @@ export class Library {
 
   // ---- import -------------------------------------------------------------
 
-  importPaths(paths: string[], onProgress: (p: ImportProgress) => void): Promise<ImportResult> {
+  importPaths(
+    paths: string[],
+    folderId: string | null,
+    onProgress: (p: ImportProgress) => void
+  ): Promise<ImportResult> {
     // Imports run one at a time so two drops can't race on file names.
-    const run = this.queue.then(() => this.runImport(paths, onProgress))
+    const run = this.queue.then(() => this.runImport(paths, folderId, onProgress))
     this.queue = run.catch(() => {})
     return run
   }
 
-  private async runImport(paths: string[], onProgress: (p: ImportProgress) => void): Promise<ImportResult> {
-    const files = await expandPaths(paths)
-    const result: ImportResult = { added: [], duplicates: [], skipped: [] }
+  private async runImport(
+    paths: string[],
+    targetId: string | null,
+    onProgress: (p: ImportProgress) => void
+  ): Promise<ImportResult> {
+    const target = targetId && this.folder(targetId) ? targetId : null
+    const created = new Set<string>()
+    const topFolders = new Set<string>()
+    const files = await this.expandPaths(paths, target, created, topFolders)
+    const result: ImportResult = { added: [], duplicates: [], skipped: [], folders: [] }
 
     for (let i = 0; i < files.length; i++) {
-      const src = files[i]
+      const { path: src, folderId } = files[i]
       const name = path.basename(src)
       onProgress({ done: i, total: files.length, current: name })
       try {
         const outcome = await this.importOne(src)
-        if (outcome.kind === 'added') {
-          result.added.push(outcome.item)
-          this.changed()
-        } else if (outcome.kind === 'duplicate') {
-          result.duplicates.push(name)
-        } else {
+        if (outcome.kind === 'skipped') {
           result.skipped.push({ name, reason: outcome.reason })
+          continue
         }
+        // Already-imported files still go into the folder, so re-dropping organises.
+        if (folderId && !outcome.item.folderIds.includes(folderId)) outcome.item.folderIds.push(folderId)
+        if (outcome.kind === 'added') result.added.push(outcome.item)
+        else result.duplicates.push(name)
+        this.changed()
       } catch (err) {
         console.error('Import failed for', src, err)
         result.skipped.push({ name, reason: 'could not be copied' })
       }
     }
 
+    // Folders made for Finder folders that held nothing usable are removed again.
+    let pruned = true
+    while (pruned) {
+      pruned = false
+      for (const id of created) {
+        const empty =
+          !this.data.items.some((i) => i.folderIds.includes(id)) && !this.data.folders.some((f) => f.parentId === id)
+        if (empty && this.folder(id)) {
+          this.data.folders = this.data.folders.filter((f) => f.id !== id)
+          created.delete(id)
+          pruned = true
+        }
+      }
+    }
+    const into = topFolders.size ? [...topFolders] : target ? [target] : []
+    result.folders = into.map((id) => this.folder(id)?.name).filter((n): n is string => Boolean(n))
+
     onProgress({ done: files.length, total: files.length, current: null })
+    this.changed()
     this.queueThumbnails(result.added)
     return result
   }
 
+  /** Lists the files to import and the folder each goes in; Finder folders become folders. */
+  private async expandPaths(
+    paths: string[],
+    targetId: string | null,
+    created: Set<string>,
+    topFolders: Set<string>
+  ): Promise<{ path: string; folderId: string | null }[]> {
+    const out: { path: string; folderId: string | null }[] = []
+    const walk = async (p: string, folderId: string | null, depth: number): Promise<void> => {
+      if (path.basename(p).startsWith('.')) return
+      let stat: fs.Stats
+      try {
+        stat = await fsp.stat(p)
+      } catch {
+        return
+      }
+      if (stat.isFile()) {
+        out.push({ path: p, folderId })
+      } else if (stat.isDirectory() && depth < 12) {
+        const id = this.childFolder(path.basename(p), folderId, created)
+        if (depth === 0) topFolders.add(id)
+        const names = (await fsp.readdir(p)).sort(byName)
+        for (const name of names) await walk(path.join(p, name), id, depth + 1)
+      }
+    }
+    for (const p of paths) await walk(p, targetId, 0)
+    return out
+  }
+
+  /** The folder called `name` inside `parentId`, made if it doesn't exist yet. */
+  private childFolder(name: string, parentId: string | null, created: Set<string>): string {
+    const existing = this.data.folders.find((f) => f.parentId === parentId && f.name === name)
+    if (existing) return existing.id
+    const folder = this.createFolder(name, parentId)
+    created.add(folder.id)
+    return folder.id
+  }
+
   private async importOne(
     src: string
-  ): Promise<{ kind: 'added'; item: MediaItem } | { kind: 'duplicate' } | { kind: 'skipped'; reason: string }> {
+  ): Promise<
+    { kind: 'added'; item: MediaItem } | { kind: 'duplicate'; item: MediaItem } | { kind: 'skipped'; reason: string }
+  > {
     const base = path.basename(src)
     const ext = path.extname(base).slice(1).toLowerCase()
     const cls = classify(ext)
     if ('reason' in cls) return { kind: 'skipped', reason: cls.reason }
 
     const srcStat = await fsp.stat(src)
-    if (this.data.items.some((i) => i.source.name === base && i.source.size === srcStat.size)) {
-      return { kind: 'duplicate' }
-    }
+    const existing = this.data.items.find((i) => i.source.name === base && i.source.size === srcStat.size)
+    if (existing) return { kind: 'duplicate', item: existing }
 
     const stem = path.basename(base, path.extname(base))
     const destExt = cls.convert === 'sips' ? 'jpg' : cls.convert === 'afconvert' ? 'm4a' : path.extname(base).slice(1)
@@ -301,28 +373,154 @@ export class Library {
     const item = this.get(id)
     if (item) shell.showItemInFolder(this.abs(item.file))
   }
-}
 
-/** Expands folders into the files inside them (hidden files skipped). */
-async function expandPaths(paths: string[]): Promise<string[]> {
-  const out: string[] = []
-  const walk = async (p: string, depth: number): Promise<void> => {
-    if (path.basename(p).startsWith('.')) return
-    let stat: fs.Stats
-    try {
-      stat = await fsp.stat(p)
-    } catch {
-      return
+  private items(ids: string[]): MediaItem[] {
+    const set = new Set(ids)
+    return this.data.items.filter((i) => set.has(i.id))
+  }
+
+  setFavorite(ids: string[], on: boolean): void {
+    this.items(ids).forEach((i) => (i.favorite = on))
+    this.changed()
+  }
+
+  // ---- folders ----------------------------------------------------------------
+
+  folder(id: string): Folder | undefined {
+    return this.data.folders.find((f) => f.id === id)
+  }
+
+  /** "Session 2 / Temple" */
+  folderPath(id: string): string {
+    const parts: string[] = []
+    for (let f = this.folder(id); f; f = f.parentId ? this.folder(f.parentId) : undefined) parts.unshift(f.name)
+    return parts.join(' / ')
+  }
+
+  /** The folder and everything inside it. */
+  private folderAndDescendants(id: string): Set<string> {
+    const out = new Set([id])
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const f of this.data.folders) {
+        if (f.parentId && out.has(f.parentId) && !out.has(f.id)) {
+          out.add(f.id)
+          grew = true
+        }
+      }
     }
-    if (stat.isFile()) {
-      out.push(p)
-    } else if (stat.isDirectory() && depth < 12) {
-      const names = (await fsp.readdir(p)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-      for (const name of names) await walk(path.join(p, name), depth + 1)
+    return out
+  }
+
+  private uniqueFolderName(name: string, parentId: string | null, exceptId?: string): string {
+    const taken = new Set(
+      this.data.folders.filter((f) => f.parentId === parentId && f.id !== exceptId).map((f) => f.name.toLowerCase())
+    )
+    if (!taken.has(name.toLowerCase())) return name
+    let n = 2
+    while (taken.has(`${name} ${n}`.toLowerCase())) n++
+    return `${name} ${n}`
+  }
+
+  createFolder(name: string, parentId: string | null): Folder {
+    const parent = parentId && this.folder(parentId) ? parentId : null
+    const folder: Folder = {
+      id: crypto.randomUUID(),
+      name: this.uniqueFolderName(name.trim() || 'New Folder', parent),
+      parentId: parent,
+      createdAt: Date.now()
+    }
+    this.data.folders.push(folder)
+    this.changed()
+    return folder
+  }
+
+  renameFolder(id: string, name: string): void {
+    const folder = this.folder(id)
+    const clean = name.trim()
+    if (!folder || !clean) return
+    folder.name = this.uniqueFolderName(clean, folder.parentId, id)
+    this.changed()
+  }
+
+  /** Moves a folder inside another (or to the top level). Refuses to move it into itself. */
+  moveFolder(id: string, parentId: string | null): boolean {
+    const folder = this.folder(id)
+    if (!folder || (parentId && (!this.folder(parentId) || this.folderAndDescendants(id).has(parentId)))) return false
+    if (folder.parentId === parentId) return true
+    folder.parentId = parentId
+    folder.name = this.uniqueFolderName(folder.name, parentId, id)
+    this.changed()
+    return true
+  }
+
+  /** Deletes a folder and its subfolders. The items stay in the library. */
+  deleteFolder(id: string): void {
+    const gone = this.folderAndDescendants(id)
+    this.data.folders = this.data.folders.filter((f) => !gone.has(f.id))
+    for (const item of this.data.items) item.folderIds = item.folderIds.filter((f) => !gone.has(f))
+    this.changed()
+  }
+
+  folderStats(id: string): { subfolders: number; items: number } {
+    const all = this.folderAndDescendants(id)
+    return {
+      subfolders: all.size - 1,
+      items: this.data.items.filter((i) => i.folderIds.some((f) => all.has(f))).length
     }
   }
-  for (const p of paths) await walk(p, 0)
-  return out
+
+  addToFolder(ids: string[], folderId: string, moveFrom: string | null): void {
+    if (!this.folder(folderId)) return
+    for (const item of this.items(ids)) {
+      if (moveFrom && moveFrom !== folderId) item.folderIds = item.folderIds.filter((f) => f !== moveFrom)
+      if (!item.folderIds.includes(folderId)) item.folderIds.push(folderId)
+    }
+    this.changed()
+  }
+
+  removeFromFolder(ids: string[], folderId: string): void {
+    for (const item of this.items(ids)) item.folderIds = item.folderIds.filter((f) => f !== folderId)
+    this.changed()
+  }
+
+  // ---- tags -------------------------------------------------------------------
+
+  tag(id: string): Tag | undefined {
+    return this.data.tags.find((t) => t.id === id)
+  }
+
+  createTag(name: string, color: string): Tag {
+    const tag: Tag = { id: crypto.randomUUID(), name: name.trim(), color }
+    this.data.tags.push(tag)
+    this.changed()
+    return tag
+  }
+
+  updateTag(id: string, patch: { name?: string; color?: string }): void {
+    const tag = this.tag(id)
+    if (!tag) return
+    if (patch.name !== undefined) tag.name = patch.name.trim()
+    if (patch.color !== undefined) tag.color = patch.color
+    this.changed()
+  }
+
+  deleteTag(id: string): void {
+    this.data.tags = this.data.tags.filter((t) => t.id !== id)
+    for (const item of this.data.items) item.tagIds = item.tagIds.filter((t) => t !== id)
+    this.changed()
+  }
+
+  setTag(ids: string[], tagId: string, on: boolean): void {
+    if (!this.tag(tagId)) return
+    for (const item of this.items(ids)) {
+      const has = item.tagIds.includes(tagId)
+      if (on && !has) item.tagIds.push(tagId)
+      if (!on && has) item.tagIds = item.tagIds.filter((t) => t !== tagId)
+    }
+    this.changed()
+  }
 }
 
 async function uniquePath(dir: string, stem: string, ext: string): Promise<string> {

@@ -2,12 +2,14 @@
 import type {
   AppSettings,
   DisplayStatus,
+  Folder,
   ImportProgress,
   ImportResult,
   LibrarySnapshot,
   LiveState,
   MediaItem,
   MenuEvent,
+  Tag,
   VideoCommand,
   VideoStatus
 } from './types'
@@ -22,11 +24,25 @@ export interface JvApi {
   appReady(): void
   library: {
     get(): Promise<LibrarySnapshot>
-    importPaths(paths: string[]): Promise<ImportResult>
-    importDialog(): Promise<ImportResult | null>
+    /** Imports into `folderId` (or the top level). Dropped Finder folders become folders. */
+    importPaths(paths: string[], folderId: string | null): Promise<ImportResult>
+    importDialog(folderId: string | null): Promise<ImportResult | null>
     update(id: string, patch: ItemPatch): Promise<void>
-    showContextMenu(id: string): void
+    /** Right-click menu for one or more items; `folderId` is the folder being viewed. */
+    showContextMenu(ids: string[], ctx: { folderId: string | null }): void
     openFolder(): void
+    setFavorite(ids: string[], on: boolean): Promise<void>
+    setTag(ids: string[], tagId: string, on: boolean): Promise<void>
+    /** Adds items to a folder; with `moveFrom`, also takes them out of that folder. */
+    addToFolder(ids: string[], folderId: string, moveFrom: string | null): Promise<void>
+    removeFromFolder(ids: string[], folderId: string): Promise<void>
+    createFolder(name: string, parentId: string | null): Promise<Folder>
+    renameFolder(id: string, name: string): Promise<void>
+    moveFolder(id: string, parentId: string | null): Promise<boolean>
+    showFolderMenu(id: string): void
+    createTag(name: string, color: string): Promise<Tag>
+    updateTag(id: string, patch: { name?: string; color?: string }): Promise<void>
+    showTagMenu(id: string): void
     onChanged(cb: (snapshot: LibrarySnapshot) => void): Unsubscribe
     onProgress(cb: (progress: ImportProgress) => void): Unsubscribe
   }
