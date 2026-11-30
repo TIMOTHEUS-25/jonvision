@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; img-src 'self'" />
+    <title>JonVision</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0e0e10;
+        cursor: default;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      body {
+        background: #0e0e10 url(splash.jpg) center / cover no-repeat;
+        -webkit-app-region: drag;
+        animation: appear 0.35s ease both;
+      }
+      .spinner {
+        position: absolute;
+        left: 50%;
+        bottom: 7.5%;
+        width: 18px;
+        height: 18px;
+        margin-left: -11px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.16);
+        border-top-color: rgba(255, 255, 255, 0.85);
+        animation: spin 0.75s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes appear {
+        from {
+          opacity: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="spinner" role="progressbar" aria-label="Loading"></div>
+  </body>
+</html>

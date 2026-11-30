@@ -1,0 +1,139 @@
+// Types shared by the main process, the preload bridge and both windows.
+
+export type MediaType = 'image' | 'video' | 'audio'
+export type FitMode = 'contain' | 'cover'
+
+export interface ItemSettings {
+  fit: FitMode
+  loop: boolean
+  volume: number
+}
+
+export interface MediaItem {
+  id: string
+  type: MediaType
+  /** Display name, editable by the user. */
+  name: string
+  /** Path inside the library folder, '/'-separated, e.g. "Images/Tavern.jpg". */
+  file: string
+  /** Thumbnail path inside the library folder, or null if none (yet). */
+  thumb: string | null
+  size: number
+  /** The original file's name and size, used to skip duplicate imports. */
+  source: { name: string; size: number }
+  addedAt: number
+  lastUsedAt: number | null
+  favorite: boolean
+  // Phase 2 organisation. Stored from day one so nothing needs migrating.
+  tagIds: string[]
+  folderIds: string[]
+  settings: ItemSettings
+}
+
+export interface Folder {
+  id: string
+  name: string
+  parentId: string | null
+  createdAt: number
+}
+
+export interface Tag {
+  id: string
+  name: string
+  color: string
+}
+
+export interface LibraryData {
+  version: 1
+  items: MediaItem[]
+  folders: Folder[]
+  tags: Tag[]
+  /** Image shown on the presentation screen when nothing is live. */
+  standbyId: string | null
+}
+
+export interface LibrarySnapshot {
+  root: string
+  data: LibraryData
+  /** Ids of items whose file has gone missing from the library folder. */
+  missing: string[]
+  /** Ids of items whose thumbnail is still being made. */
+  pendingThumbs: string[]
+}
+
+export interface ImportResult {
+  added: MediaItem[]
+  duplicates: string[]
+  skipped: { name: string; reason: string }[]
+}
+
+export interface ImportProgress {
+  done: number
+  total: number
+  current: string | null
+}
+
+export type OutputMode = 'external' | 'test' | 'none'
+
+export interface DisplayStatus {
+  mode: OutputMode
+  /** Name of the presentation screen, e.g. "DELL U2720Q". */
+  label: string | null
+  width: number
+  height: number
+  displayCount: number
+}
+
+export interface LiveContent {
+  /** Increments every time something new is sent to the screen. */
+  showId: number
+  itemId: string
+  type: 'image' | 'video'
+  url: string
+  fit: FitMode
+  loop: boolean
+}
+
+export interface AudioSink {
+  /** Chromium audio output device id; '' means the Mac's default output. */
+  id: string
+  label: string
+}
+
+export interface LiveState {
+  content: LiveContent | null
+  standby: { url: string; fit: FitMode } | null
+  blackout: boolean
+  videoMuted: boolean
+  videoVolume: number
+  audioSink: AudioSink
+  fadeMs: number
+}
+
+export type VideoCommand =
+  | { type: 'play'; showId: number }
+  | { type: 'pause'; showId: number }
+  | { type: 'seek'; showId: number; time: number }
+
+export interface VideoStatus {
+  showId: number
+  currentTime: number
+  duration: number
+  paused: boolean
+  ended: boolean
+  /** Playing but waiting for data (buffering). */
+  waiting: boolean
+  error: string | null
+}
+
+export type AudioOutputSetting = 'auto' | 'system' | { id: string; label: string }
+
+export interface AppSettings {
+  audioOutput: AudioOutputSetting
+  fadeMs: number
+}
+
+export type MenuEvent =
+  | { type: 'import' }
+  | { type: 'nav'; page: 'present' | 'music' | 'notes' }
+  | { type: 'rename'; id: string }

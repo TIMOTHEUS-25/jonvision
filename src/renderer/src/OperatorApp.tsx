@@ -1,0 +1,227 @@
+import { TriangleAlert, Upload, X } from 'lucide-react'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { api } from './api'
+import { LoadingArea, Spinner } from './components/controls'
+import { NavBar } from './components/NavBar'
+import { MusicPage } from './pages/MusicPage'
+import { NotesPage } from './pages/NotesPage'
+import { PresentPage } from './pages/PresentPage'
+import { useAudioOutput } from './stores/audioOutput'
+import { filterItems, useLibrary } from './stores/library'
+import { useLive } from './stores/live'
+import { useLiveState } from './stores/liveState'
+import { useMusic } from './stores/music'
+import { importPaths, importWithDialog, useUI } from './stores/ui'
+
+export function OperatorApp(): React.JSX.Element {
+  const page = useUI((s) => s.page)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        await Promise.all([useLibrary.getState().init(), useLive.getState().init()])
+        await useAudioOutput.getState().init()
+      } finally {
+        // Let the splash screen go once the first real content can be drawn.
+        requestAnimationFrame(() => api.appReady())
+      }
+    })()
+
+    const offMenu = api.onMenu((event) => {
+      const ui = useUI.getState()
+      if (event.type === 'import') void importWithDialog()
+      else if (event.type === 'nav') ui.setPage(event.page)
+      else if (event.type === 'rename') ui.setRenaming(event.id)
+    })
+    const offProgress = api.library.onProgress((p) => {
+      useUI.getState().setProgress(p.current ? p : null)
+    })
+    return () => {
+      offMenu()
+      offProgress()
+    }
+  }, [])
+
+  useShortcuts(searchRef)
+
+  return (
+    <div className="app">
+      <LiveSync />
+      <NavBar />
+      <main className="page">
+        <Suspense fallback={<LoadingArea />}>
+          {page === 'present' && <PresentPage searchRef={searchRef} />}
+          {page === 'music' && <MusicPage searchRef={searchRef} />}
+          {page === 'notes' && <NotesPage />}
+        </Suspense>
+      </main>
+      <DropOverlay />
+      <Toasts />
+    </div>
+  )
+}
+
+/** Pushes the combined live state to the presentation window whenever it changes. */
+function LiveSync(): null {
+  const liveState = useLiveState()
+  useEffect(() => api.present.setLive(liveState), [liveState])
+  return null
+}
+
+function isTextField(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false
+  if (el.isContentEditable || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true
+  return el instanceof HTMLInputElement && !['range', 'checkbox', 'button', 'radio'].includes(el.type)
+}
+
+function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.metaKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        searchRef.current?.focus()
+        searchRef.current?.select()
+        return
+      }
+      if (isTextField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
+
+      const live = useLive.getState()
+      const ui = useUI.getState()
+      switch (e.key) {
+        case 'b':
+        case 'B':
+          e.preventDefault()
+          live.toggleBlackout()
+          break
+        case 'Escape':
+          live.clear()
+          break
+        case ' ':
+          e.preventDefault()
+          if (live.content?.type === 'video') live.video('toggle')
+          else void useMusic.getState().toggle()
+          break
+        case 'ArrowRight':
+        case 'ArrowLeft': {
+          if (ui.page !== 'present') return
+          e.preventDefault()
+          const list = filterItems(useLibrary.getState().items, ui.filter, ui.presentSearch)
+          live.step(e.key === 'ArrowRight' ? 1 : -1, list)
+          break
+        }
+      }
+    }
+    // Buttons and sliders shouldn't keep keyboard focus after a click, or
+    // Space would press them again instead of playing/pausing.
+    const onPointerUp = (): void => {
+      const el = document.activeElement
+      if (el instanceof HTMLButtonElement || (el instanceof HTMLInputElement && el.type === 'range')) el.blur()
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerup', onPointerUp)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerup', onPointerUp)
+    }
+  }, [searchRef])
+}
+
+function DropOverlay(): React.JSX.Element | null {
+  const [dragging, setDragging] = useState(false)
+
+  useEffect(() => {
+    let depth = 0
+    const hasFiles = (e: DragEvent): boolean => Boolean(e.dataTransfer?.types.includes('Files'))
+    const onEnter = (e: DragEvent): void => {
+      if (!hasFiles(e)) return
+      depth++
+      setDragging(true)
+    }
+    const onLeave = (e: DragEvent): void => {
+      if (!hasFiles(e)) return
+      depth = Math.max(0, depth - 1)
+      if (depth === 0) setDragging(false)
+    }
+    const onOver = (e: DragEvent): void => {
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = hasFiles(e) ? 'copy' : 'none'
+    }
+    const onDrop = (e: DragEvent): void => {
+      e.preventDefault()
+      depth = 0
+      setDragging(false)
+      const files = Array.from(e.dataTransfer?.files ?? [])
+      const paths = files.map((f) => api.getPathForFile(f)).filter(Boolean)
+      if (paths.length) void importPaths(paths)
+    }
+    window.addEventListener('dragenter', onEnter)
+    window.addEventListener('dragleave', onLeave)
+    window.addEventListener('dragover', onOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragenter', onEnter)
+      window.removeEventListener('dragleave', onLeave)
+      window.removeEventListener('dragover', onOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
+
+  if (!dragging) return null
+  return (
+    <div className="drop-overlay">
+      <div className="drop-card">
+        <Upload size={34} />
+        <h2>Drop to add to JonVision</h2>
+        <p>Images, video and music are sorted into their tabs automatically. Folders work too.</p>
+      </div>
+    </div>
+  )
+}
+
+/** Shows import progress, but only once an import has taken longer than a moment. */
+function ImportToast(): React.JSX.Element | null {
+  const progress = useUI((s) => s.progress)
+  const active = progress !== null
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!active) return setVisible(false)
+    const timer = window.setTimeout(() => setVisible(true), 300)
+    return () => window.clearTimeout(timer)
+  }, [active])
+  if (!progress || !visible) return null
+  return (
+    <div className="toast">
+      <Spinner size={14} className="toast-spinner" />
+      <div>
+        <div className="toast-text">
+          {progress.total > 1 ? `Importing ${progress.done + 1} of ${progress.total}…` : 'Importing…'}
+        </div>
+        <div className="toast-detail">{progress.current}</div>
+      </div>
+      <div className="toast-bar" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+    </div>
+  )
+}
+
+function Toasts(): React.JSX.Element {
+  const toasts = useUI((s) => s.toasts)
+  const dismiss = useUI((s) => s.dismiss)
+  return (
+    <div className="toasts">
+      <ImportToast />
+      {toasts.map((t) => (
+        <div key={t.id} className={'toast' + (t.tone === 'warn' ? ' warn' : '')}>
+          {t.tone === 'warn' && <TriangleAlert size={14} className="toast-icon" />}
+          <div>
+            <div className="toast-text">{t.text}</div>
+            {t.detail && <div className="toast-detail">{t.detail}</div>}
+          </div>
+          <button className="icon-btn toast-close" onClick={() => dismiss(t.id)} aria-label="Dismiss">
+            <X size={12} />
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
