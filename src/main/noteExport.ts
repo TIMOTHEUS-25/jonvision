@@ -5,6 +5,7 @@ import fs from 'fs'
 import fsp from 'fs/promises'
 import os from 'os'
 import path from 'path'
+import { pathToFileURL } from 'url'
 import { promisify } from 'util'
 import HTMLtoDOCX from '@turbodocx/html-to-docx'
 import type { NoteExportFormat } from '../shared/types'
@@ -57,7 +58,7 @@ ul[data-type="taskList"] li[data-checked="true"] > div { text-decoration: line-t
 async function exportableImage(abs: string, tmpDir: string): Promise<string> {
   try {
     const { size } = await fsp.stat(abs)
-    if (size < 1_500_000 || abs.endsWith('.svg') || abs.endsWith('.gif')) return abs
+    if (process.platform !== 'darwin' || size < 1_500_000 || abs.endsWith('.svg') || abs.endsWith('.gif')) return abs
     const out = path.join(tmpDir, `${crypto.randomUUID()}.jpg`)
     await execFileP('sips', ['-Z', '2000', '-s', 'format', 'jpeg', abs, '--out', out])
     return out
@@ -82,7 +83,7 @@ async function resolveImages(
     const file = await exportableImage(abs, tmpDir)
     let replacement: string
     if (mode === 'file') {
-      replacement = `file://${file.split(path.sep).map(encodeURIComponent).join('/')}`
+      replacement = pathToFileURL(file).href
     } else {
       const ext = path.extname(file).slice(1).toLowerCase()
       replacement = `data:${MIME[ext] ?? 'image/jpeg'};base64,${(await fsp.readFile(file)).toString('base64')}`

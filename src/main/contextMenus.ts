@@ -1,7 +1,10 @@
 import { BrowserWindow, dialog, Menu, MenuItemConstructorOptions } from 'electron'
 import { byName, TAG_COLORS, tagColor, tagName } from '../shared/tags'
 import type { MediaItem, MenuEvent, Note, NoteExportFormat } from '../shared/types'
+import { platformWords } from '../shared/platform'
 import type { Library } from './library'
+
+const words = platformWords(process.platform)
 
 // Native right-click menus for library items, folders and tags.
 
@@ -122,7 +125,7 @@ export function createContextMenus({ library, getWindow, send, exportNote }: Dep
         click: async () => {
           const ok = await confirm(
             `Delete “${note.title || 'Untitled note'}”?`,
-            'The note will be moved to the Trash.',
+            `The note will be moved to the ${words.trash}.`,
             'Delete Note'
           )
           if (ok) await library.deleteNote(id)
@@ -176,7 +179,7 @@ export function createContextMenus({ library, getWindow, send, exportNote }: Dep
         click: () => library.setStandby(isStandby ? null : single.id)
       })
     }
-    if (single) template.push({ label: 'Show in Finder', click: () => library.reveal(single.id) })
+    if (single) template.push({ label: words.showInFileManager, click: () => library.reveal(single.id) })
     template.push(
       { type: 'separator' },
       {
@@ -184,8 +187,8 @@ export function createContextMenus({ library, getWindow, send, exportNote }: Dep
         click: async () => {
           const ok = await confirm(
             items.length > 1 ? `Remove ${items.length} items from JonVision?` : `Remove “${items[0].name}” from JonVision?`,
-            items.length > 1 ? 'The files will be moved to the Trash.' : 'The file will be moved to the Trash.',
-            'Move to Trash'
+            `${items.length > 1 ? 'The files' : 'The file'} will be moved to the ${words.trash}.`,
+            `Move to ${words.trash}`
           )
           if (ok) for (const id of itemIds) await library.remove(id)
         }

@@ -6,6 +6,7 @@ import { useLibrary } from '../stores/library'
 import { playEffect, useSoundboard } from '../stores/soundboard'
 import { useUI } from '../stores/ui'
 import { useYouTube } from '../stores/youtube'
+import { words } from '../platform'
 import { Spinner, VolumeSlider } from './controls'
 import { Equalizer } from './NavBar'
 
@@ -116,7 +117,7 @@ export function YouTubeCard(): React.JSX.Element {
       <div className="extra-head">
         <MonitorPlay size={15} />
         <span>YouTube</span>
-        <span className="extra-note">Plays through the Mac’s default speakers</span>
+        <span className="extra-note">Plays through {words.defaultSpeakers}</span>
       </div>
       <div className="row">
         <label className="search yt-input">

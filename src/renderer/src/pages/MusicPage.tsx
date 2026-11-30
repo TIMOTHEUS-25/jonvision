@@ -10,6 +10,7 @@ import { useAmbience } from '../stores/ambience'
 import { useDucking } from '../stores/ducking'
 import { filterItems, useLibrary } from '../stores/library'
 import { useMusic } from '../stores/music'
+import { kb } from '../platform'
 import { importWithDialog, useUI } from '../stores/ui'
 
 export function MusicPage({ searchRef }: { searchRef: React.Ref<HTMLInputElement> }): React.JSX.Element {
@@ -101,7 +102,7 @@ export function MusicPage({ searchRef }: { searchRef: React.Ref<HTMLInputElement
           Tracks <span className="count">{allTracks.length}</span>
         </h2>
         <div className="spacer" />
-        <SearchField ref={searchRef} value={search} onChange={useUI.getState().setMusicSearch} placeholder="Search  ⌘F" />
+        <SearchField ref={searchRef} value={search} onChange={useUI.getState().setMusicSearch} placeholder={kb('Search  ⌘F')} />
         <button className="btn btn-primary" onClick={() => void importWithDialog()}>
           {importing ? <Spinner size={13} /> : <Plus size={15} />} Import
         </button>

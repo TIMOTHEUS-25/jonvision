@@ -7,6 +7,7 @@ import { MediaGrid } from '../components/MediaGrid'
 import { Sidebar } from '../components/Sidebar'
 import { Filter, folderTrail, useLibrary } from '../stores/library'
 import { noteTitle, useNotes } from '../stores/notes'
+import { kb, words } from '../platform'
 import { importWithDialog, Sort, useUI, View } from '../stores/ui'
 import { itemsInView, openFolder, useVisibleItems, viewName } from '../stores/views'
 
@@ -39,7 +40,7 @@ export function PresentPage({ searchRef }: { searchRef: React.Ref<HTMLInputEleme
             ref={searchRef}
             value={search}
             onChange={setPresentSearch}
-            placeholder={view.kind === 'all' ? 'Search  ⌘F' : `Search ${name}`}
+            placeholder={view.kind === 'all' ? kb('Search  ⌘F') : `Search ${name}`}
           />
           {view.kind !== 'recent' && (
             <select
@@ -55,7 +56,7 @@ export function PresentPage({ searchRef }: { searchRef: React.Ref<HTMLInputEleme
               <option value="name">Name A–Z</option>
             </select>
           )}
-          <button className="btn btn-primary" onClick={() => void importWithDialog()} title="Import files (⌘I)">
+          <button className="btn btn-primary" onClick={() => void importWithDialog()} title={kb('Import files (⌘I)')}>
             {importing ? <Spinner size={13} /> : <Plus size={15} />} Import
           </button>
         </div>
@@ -185,7 +186,7 @@ function EmptyView({ view, search }: { view: View; search: string }): React.JSX.
   let text = 'Nothing here yet.'
   if (search) text = `Nothing matches “${search}”.`
   else if (filter !== 'all') text = `No ${filter === 'audio' ? 'music' : filter === 'image' ? 'images' : 'videos'} here.`
-  else if (view.kind === 'folder') text = 'This folder is empty. Drag things here from All, or drop files from Finder.'
+  else if (view.kind === 'folder') text = `This folder is empty. Drag things here from All, or drop files from ${words.fileManager}.`
   else if (view.kind === 'favorites') text = 'No favourites yet. Click the ☆ on anything to add it.'
   else if (view.kind === 'recent') text = 'Things you show or play will appear here.'
   else if (view.kind === 'tag') text = 'Nothing has this tag yet. Drag things onto the tag, or right-click → Tags.'
@@ -203,7 +204,7 @@ function EmptyLibrary(): React.JSX.Element {
         <Upload size={30} />
         <h2>Drop your images, videos and music here</h2>
         <p>
-          They’re sorted into Images, Video and Music automatically, and Finder folders stay as folders. Click anything to
+          They’re sorted into Images, Video and Music automatically, and {words.fileManager} folders stay as folders. Click anything to
           show it on the players’ screen.
         </p>
         <button className="btn btn-primary" onClick={() => void importWithDialog()}>

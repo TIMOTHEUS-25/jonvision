@@ -3,6 +3,7 @@ import type { AudioOutputSetting, AudioSink, DisplayStatus } from '../../../shar
 import { api } from '../api'
 import { useLive } from './live'
 import { setAudioSink } from '../audioRouting'
+import { words } from '../platform'
 
 // Decides where sound goes. "Auto" sends music and video sound to the
 // presentation screen's own speakers (HDMI audio), found by matching the
@@ -22,7 +23,7 @@ interface AudioOutputStore {
   choose(setting: AudioOutputSetting): void
 }
 
-const MAC_DEFAULT: AudioSink = { id: '', label: 'Mac default output' }
+const MAC_DEFAULT: AudioSink = { id: '', label: words.defaultOutput }
 
 const GENERIC = new Set([
   'display', 'monitor', 'audio', 'output', 'speaker', 'speakers', 'hdmi', 'displayport', 'dp',

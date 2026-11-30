@@ -13,6 +13,7 @@ const api: JvApi = {
   getPathForFile: (file) => webUtils.getPathForFile(file),
   appReady: () => ipcRenderer.send('app:ready'),
   showInFinder: (path) => ipcRenderer.send('app:showInFinder', path),
+  platform: process.platform,
   library: {
     get: () => ipcRenderer.invoke('library:get'),
     importPaths: (paths, folderId) => ipcRenderer.invoke('library:import', paths, folderId),

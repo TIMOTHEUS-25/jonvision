@@ -33,7 +33,7 @@ body,
 }
 
 body {
-  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -2881,4 +2881,11 @@ button.crumb:hover {
 .app.has-yt .notes-list-body,
 .app.has-yt .library-body {
   padding-bottom: 230px;
+}
+
+/* ---------- Windows ---------- */
+
+/* No traffic lights on the left; Windows' own window buttons cover the right. */
+.platform-win32 .titlebar {
+  padding: 0 150px 0 16px;
 }

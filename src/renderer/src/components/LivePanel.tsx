@@ -8,6 +8,7 @@ import { subscribeMirrorCommands, useLive } from '../stores/live'
 import { useLiveState } from '../stores/liveState'
 import { Scrubber, Segmented, Spinner, VolumeSlider } from './controls'
 import { SoundOutputSelect } from './SoundOutputSelect'
+import { words } from '../platform'
 import { Stage } from './Stage'
 
 export function LivePanel(): React.JSX.Element {
@@ -61,7 +62,7 @@ export function LivePanel(): React.JSX.Element {
       {!connected && (
         <div className="hint">
           Plug a screen in with HDMI and JonVision will use it automatically. If it’s plugged in but not showing up,
-          set it to <b>Extend</b> (not Mirror) in System Settings → Displays.{' '}
+          {words.extendHint}.{' '}
           <button className="link" onClick={() => api.present.setTestWindow(true)}>
             Open a test window instead
           </button>

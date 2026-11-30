@@ -9,6 +9,7 @@ import { useLive } from '../stores/live'
 import { useMusic } from '../stores/music'
 import { useUI } from '../stores/ui'
 import { openFolder } from '../stores/views'
+import { modKey } from '../platform'
 import { RenameInput, Spinner } from './controls'
 import { Equalizer } from './NavBar'
 
@@ -139,7 +140,7 @@ const MediaCard = memo(function MediaCard({
     if (renaming) return
     const ui = useUI.getState()
     // ⌘-click and ⇧-click select (for organising); a plain click shows or plays it.
-    if (e.metaKey) return ui.toggleSelect(item.id)
+    if (modKey(e)) return ui.toggleSelect(item.id)
     if (e.shiftKey) return ui.selectRange(item.id, list.map((i) => i.id))
     ui.clearSelection()
     useLive.getState().activate(item, list)

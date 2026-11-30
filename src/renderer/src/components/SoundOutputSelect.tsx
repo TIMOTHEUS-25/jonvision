@@ -1,3 +1,4 @@
+import { words } from '../platform'
 import { useAudioOutput } from '../stores/audioOutput'
 
 /** Where music and video sound go. One setting, shown on Present and Music. */
@@ -5,7 +6,7 @@ export function SoundOutputSelect(): React.JSX.Element {
   const { devices, setting, resolved, autoMatched, choose } = useAudioOutput()
 
   const value = setting === 'auto' ? 'auto' : setting === 'system' ? 'system' : `dev:${setting.id}`
-  const autoLabel = autoMatched ? `Auto: ${resolved.label}` : 'Auto: Mac default'
+  const autoLabel = autoMatched ? `Auto: ${resolved.label}` : `Auto: ${words.defaultOutput.replace(' output', '')}`
 
   return (
     <select
@@ -21,7 +22,7 @@ export function SoundOutputSelect(): React.JSX.Element {
       }}
     >
       <option value="auto">{autoLabel}</option>
-      <option value="system">Mac default output</option>
+      <option value="system">{words.defaultOutput}</option>
       {devices.length > 0 && (
         <optgroup label="Speakers">
           {devices.map((d) => (

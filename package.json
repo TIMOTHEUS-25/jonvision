@@ -1,7 +1,7 @@
 {
   "name": "jonvision",
   "productName": "JonVision",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A simple presenter for running D&D sessions",
   "main": "./out/main/index.js",
   "private": true,
@@ -10,7 +10,9 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json --composite false && tsc --noEmit -p tsconfig.web.json --composite false",
-    "dist": "npm run typecheck && npm run build && electron-builder --mac"
+    "dist": "npm run typecheck && npm run build && electron-builder --mac --win",
+    "dist:mac": "npm run typecheck && npm run build && electron-builder --mac",
+    "dist:win": "npm run typecheck && npm run build && electron-builder --win"
   },
   "devDependencies": {
     "@tiptap/extension-highlight": "^3.35.1",
@@ -63,10 +65,32 @@
       ],
       "extendInfo": {
         "NSDocumentsFolderUsageDescription": "JonVision keeps your library in Documents/JonVision Library."
-      }
+      },
+      "artifactName": "JonVision-${version}-mac.${ext}"
     },
     "dmg": {
       "title": "JonVision"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "JonVision-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "JonVision",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
     }
   }
 }

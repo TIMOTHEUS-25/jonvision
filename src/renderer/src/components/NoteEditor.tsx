@@ -38,6 +38,7 @@ import { folderTrail, useLibrary } from '../stores/library'
 import { useLive } from '../stores/live'
 import { useNotes } from '../stores/notes'
 import { useUI } from '../stores/ui'
+import { kb, words } from '../platform'
 import { LoadingArea, Spinner } from './controls'
 import { LibraryPicker } from './LibraryPicker'
 import { MediaCue } from './MediaCue'
@@ -391,7 +392,7 @@ function Toolbar({
     const path = await api.notes.export(note.id, format)
     if (path) {
       const name = path.split('/').pop()
-      useUI.getState().toast(`Saved “${name}”`, { action: { label: 'Show in Finder', run: () => api.showInFinder(path) } })
+      useUI.getState().toast(`Saved “${name}”`, { action: { label: words.showInFileManager, run: () => api.showInFinder(path) } })
     }
   }
 
@@ -430,9 +431,9 @@ function Toolbar({
         ))}
       </select>
       <span className="tb-sep" />
-      {btn(s.bold, 'Bold (⌘B)', () => chain().toggleBold().run(), <Bold size={15} />)}
-      {btn(s.italic, 'Italic (⌘I)', () => chain().toggleItalic().run(), <Italic size={15} />)}
-      {btn(s.underline, 'Underline (⌘U)', () => chain().toggleUnderline().run(), <Underline size={15} />)}
+      {btn(s.bold, kb('Bold (⌘B)'), () => chain().toggleBold().run(), <Bold size={15} />)}
+      {btn(s.italic, kb('Italic (⌘I)'), () => chain().toggleItalic().run(), <Italic size={15} />)}
+      {btn(s.underline, kb('Underline (⌘U)'), () => chain().toggleUnderline().run(), <Underline size={15} />)}
       {btn(s.strike, 'Strikethrough', () => chain().toggleStrike().run(), <Strikethrough size={15} />)}
       <Popover
         title="Text colour"
@@ -489,8 +490,8 @@ function Toolbar({
         <MonitorUp size={15} /> Show on screen
       </button>
       <span className="tb-sep" />
-      {btn(false, 'Undo (⌘Z)', () => chain().undo().run(), <Undo2 size={15} />, !s.canUndo)}
-      {btn(false, 'Redo (⇧⌘Z)', () => chain().redo().run(), <Redo2 size={15} />, !s.canRedo)}
+      {btn(false, kb('Undo (⌘Z)'), () => chain().undo().run(), <Undo2 size={15} />, !s.canUndo)}
+      {btn(false, kb('Redo (⇧⌘Z)'), () => chain().redo().run(), <Redo2 size={15} />, !s.canRedo)}
 
       <div className="spacer" />
       <span className="tb-status" title={`${s.words} words`}>
@@ -506,7 +507,7 @@ function Toolbar({
           'Saved'
         )}
       </span>
-      <Popover title="Save to your Mac or print" button={<><Download size={15} /> Export</>}>
+      <Popover title={`Save to your ${words.computer} or print`} button={<><Download size={15} /> Export</>}>
         {(close) => (
           <div className="menu-list">
             {(

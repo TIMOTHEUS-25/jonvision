@@ -5,6 +5,7 @@ import { mediaUrl } from '../api'
 import { useLibrary } from '../stores/library'
 import { matchesSearch } from '../stores/views'
 import type { CueMode } from './MediaCue'
+import { kb } from '../platform'
 import { TypeIcon } from './MediaGrid'
 
 /** Choose a picture, video or track to put into a note as a button. */
@@ -84,7 +85,7 @@ export function LibraryPicker({
               {item.type === 'audio' && (
                 <button
                   className="btn btn-small"
-                  title="Insert as ambience (loops under the music) — ⌥↵"
+                  title={kb('Insert as ambience (loops under the music) — ⌥↵')}
                   onClick={(e) => {
                     e.stopPropagation()
                     pick(item, true)
@@ -105,7 +106,7 @@ export function LibraryPicker({
             <kbd>↵</kbd> add to note
           </span>
           <span>
-            <kbd>⌥↵</kbd> add music as ambience
+            <kbd>{kb('⌥↵')}</kbd> add music as ambience
           </span>
         </div>
       </div>

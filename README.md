@@ -6,10 +6,17 @@ A simple presenter for running D&D sessions. The laptop shows the controls; a se
 
 ### Installing
 
-1. Open `JonVision-0.4.0-universal.dmg` and drag **JonVision** into **Applications**.
-2. The first time you open it, macOS will say it can't check the developer. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
-   - If macOS says the app is "damaged", open Terminal and run `xattr -cr /Applications/JonVision.app`, then open it again.
-3. When asked, allow access to your Documents folder. Your library lives in `Documents/JonVision Library`.
+**Mac:** open `JonVision-0.5.0-mac.dmg` and drag **JonVision** into **Applications**.
+
+- The first time you open it, macOS will say it can't check the developer. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+- If macOS says the app is "damaged", open Terminal and run `xattr -cr /Applications/JonVision.app`, then open it again.
+- When asked, allow access to your Documents folder. Your library lives in `Documents/JonVision Library`.
+
+**Windows:** run `JonVision-Setup-0.5.0.exe`. It installs straight away (no admin needed) and adds JonVision to the Start menu and desktop.
+
+- Windows may show "Windows protected your PC". Click **More info**, then **Run anyway**. You only do this once.
+- Your library lives in `Documents\JonVision Library`.
+- On Windows the shortcuts use **Ctrl** where this guide says **⌘**. HEIC photos and AIFF sounds need converting to JPG/PNG or MP3/WAV first (a Mac converts them automatically).
 
 ### Running a session
 
@@ -72,10 +79,12 @@ A simple presenter for running D&D sessions. The laptop shows the controls; a se
 npm install
 npm run dev        # run with hot reload
 npm run typecheck
-npm run dist       # build dist/JonVision-<version>-universal.dmg (Intel + Apple silicon)
+npm run dist       # build both installers into dist/
+npm run dist:mac   # JonVision-<version>-mac.dmg (Intel + Apple silicon)
+npm run dist:win   # JonVision-Setup-<version>.exe (Windows 64-bit)
 ```
 
-Built with Electron, React and TypeScript (electron-vite). Builds are ad-hoc signed, not notarized.
+Built with Electron, React and TypeScript (electron-vite). Mac builds are ad-hoc signed, not notarized; Windows builds are unsigned. Both build from a Mac.
 
 | Path | What's there |
 | --- | --- |
@@ -109,4 +118,3 @@ JONVISION_LIBRARY=/tmp/jv-lib JV_SMOKE=/tmp/jv-shots JV_SMOKE_IMPORT=/path/to/sa
 - **Phase 2, done:** nested folders (Finder folders kept as folders), colour/name tags, Favourites, Recent, ⌘K Quick Find, multi-select and drag-and-drop.
 - **Phase 3, done:** notes with formatting, checklists and pictures; autosave; same folders and tags as the library; export to PDF, Word and web page, and print.
 - **Phase 4, done:** show buttons inside notes, text on screen, ambience, music dipping under video sound, sound-effect pads, YouTube player.
-- **Phase 5, map tools:** zoom and pan the live view, fog of war.

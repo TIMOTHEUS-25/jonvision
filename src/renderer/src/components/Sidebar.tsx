@@ -8,6 +8,7 @@ import { useLibrary } from '../stores/library'
 import { useNotes } from '../stores/notes'
 import { useUI, View } from '../stores/ui'
 import { openFolder, revealFolder } from '../stores/views'
+import { kb, words } from '../platform'
 import { RenameInput } from './controls'
 
 /** The Present page shows pictures/videos/music; the Notes page shows notes. Same folders and tags. */
@@ -93,14 +94,14 @@ export function Sidebar({ mode = 'media' }: { mode?: SidebarMode }): React.JSX.E
       <div className="side-section">
         <div className={'side-heading' + (rootDrop.over ? ' drop-over' : '')} {...rootDrop.props}>
           Folders
-          <button className="side-add" onClick={() => void newFolder()} title="New folder (⇧⌘N)">
+          <button className="side-add" onClick={() => void newFolder()} title={kb('New folder (⇧⌘N)')}>
             <Plus size={14} />
           </button>
         </div>
         {roots.map((f) => (
           <FolderRow key={f.id} folder={f} depth={0} counts={counts.folder} view={view} onSelect={selectFolder} />
         ))}
-        {!roots.length && <div className="side-empty">Press + to make a folder, or drop a folder from Finder.</div>}
+        {!roots.length && <div className="side-empty">Press + to make a folder, or drop a folder from {words.fileManager}.</div>}
       </div>
 
       <div className="side-section">

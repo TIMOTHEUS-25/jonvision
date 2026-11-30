@@ -4,6 +4,7 @@ import { useLive } from '../stores/live'
 import { useMusic } from '../stores/music'
 import { Page, useUI } from '../stores/ui'
 import logo from '../assets/logo.png'
+import { kb } from '../platform'
 import { Spinner, VolumeSlider } from './controls'
 
 const TABS: { page: Page; label: string; icon: typeof Music; key: string }[] = [
@@ -32,7 +33,7 @@ export function NavBar(): React.JSX.Element {
             aria-selected={page === p}
             className={page === p ? 'active' : ''}
             onClick={() => setPage(p)}
-            title={`${label} (${key})`}
+            title={`${label} (${kb(key)})`}
           >
             <Icon size={15} />
             {label}

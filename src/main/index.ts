@@ -153,8 +153,11 @@ function createOperator(): void {
     title: 'JonVision',
     show: false,
     backgroundColor: '#111215',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 18, y: 18 }
+    // The nav bar sits in the title bar: Mac traffic lights on the left,
+    // Windows minimise/maximise/close drawn over the right-hand side.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 18 } }
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: '#15161a', symbolColor: '#a4a6ae', height: 52 } })
   }, true)
   operator = win
 
@@ -245,7 +248,14 @@ function registerIpc(): void {
       title: 'Insert Picture',
       buttonLabel: 'Insert',
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif', 'heic', 'heif', 'tif', 'tiff'] }]
+      filters: [
+        {
+          name: 'Pictures',
+          extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif'].concat(
+            process.platform === 'darwin' ? ['heic', 'heif', 'tif', 'tiff'] : []
+          )
+        }
+      ]
     })
     const out: string[] = []
     for (const p of r.filePaths) out.push(await library.addNoteImage({ path: p }))

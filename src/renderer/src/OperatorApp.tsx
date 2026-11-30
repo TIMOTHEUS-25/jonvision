@@ -1,6 +1,8 @@
 import { TriangleAlert, Upload, X } from 'lucide-react'
 import { Suspense, useEffect, useRef, useState } from 'react'
+import type { MenuEvent } from '../../shared/types'
 import { api } from './api'
+import { isMac, modKey, words } from './platform'
 import { LoadingArea, Spinner } from './components/controls'
 import { NavBar } from './components/NavBar'
 import { QuickFind } from './components/QuickFind'
@@ -21,6 +23,9 @@ import { useNotes } from './stores/notes'
 import { currentFolderId, importPaths, importWithDialog, useUI } from './stores/ui'
 import { getVisibleItems, openFolder, revealFolder } from './stores/views'
 
+/** Runs a menu command. On Windows there's no menu bar, so keyboard shortcuts call this directly. */
+let dispatchMenu: (event: MenuEvent) => void = () => {}
+
 export function OperatorApp(): React.JSX.Element {
   const page = useUI((s) => s.page)
   const youtubeOpen = useYouTube((s) => s.playing !== null)
@@ -37,7 +42,7 @@ export function OperatorApp(): React.JSX.Element {
       }
     })()
 
-    const offMenu = api.onMenu((event) => {
+    const onMenuEvent = (event: MenuEvent): void => {
       const ui = useUI.getState()
       // Folder and tag editing happens in the sidebar, which Present and Notes both have.
       const toSidebarPage = (): void => {
@@ -77,7 +82,7 @@ export function OperatorApp(): React.JSX.Element {
         case 'noteExported': {
           const path = event.path
           return ui.toast(`Saved “${path.split('/').pop()}”`, {
-            action: { label: 'Show in Finder', run: () => api.showInFinder(path) }
+            action: { label: words.showInFileManager, run: () => api.showInFinder(path) }
           })
         }
         case 'newFolder': {
@@ -102,7 +107,9 @@ export function OperatorApp(): React.JSX.Element {
           return
         }
       }
-    })
+    }
+    dispatchMenu = onMenuEvent
+    const offMenu = api.onMenu(onMenuEvent)
     const offProgress = api.library.onProgress((p) => {
       useUI.getState().setProgress(p.current ? p : null)
     })
@@ -149,13 +156,34 @@ function isTextField(el: EventTarget | null): boolean {
 function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.metaKey && e.key.toLowerCase() === 'f') {
+      // Windows: the shortcuts a Mac gets from its menu bar.
+      if (!isMac && e.ctrlKey && !e.altKey) {
+        const k = e.key.toLowerCase()
+        const command: MenuEvent | null =
+          k === '1' || k === '2' || k === '3'
+            ? { type: 'nav', page: k === '1' ? 'present' : k === '2' ? 'music' : 'notes' }
+            : k === 'i'
+              ? { type: 'import' }
+              : k === 'n'
+                ? e.shiftKey
+                  ? { type: 'newFolder' }
+                  : { type: 'newNote' }
+                : k === 'a' && !isTextField(e.target)
+                  ? { type: 'selectAll' }
+                  : null
+        if (command) {
+          e.preventDefault()
+          dispatchMenu(command)
+          return
+        }
+      }
+      if (modKey(e) && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         searchRef.current?.focus()
         searchRef.current?.select()
         return
       }
-      if (e.metaKey && e.key.toLowerCase() === 'k') {
+      if (modKey(e) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         useUI.getState().setQuickFind(true)
         return

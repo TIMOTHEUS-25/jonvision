@@ -11,6 +11,7 @@ import { timeAgo } from '../format'
 import { useLibrary } from '../stores/library'
 import { noteTitle, notesInView, useNotes } from '../stores/notes'
 import type { View } from '../stores/ui'
+import { kb } from '../platform'
 
 export function NotesPage({ searchRef }: { searchRef: React.Ref<HTMLInputElement> }): React.JSX.Element {
   const openId = useNotes((s) => s.openId)
@@ -83,12 +84,12 @@ function NotesList({ searchRef }: { searchRef: React.Ref<HTMLInputElement> }): R
           {icon}
           <span>{name}</span>
         </div>
-        <button className="btn btn-primary btn-small" onClick={() => void create()} title="New note (⌘N)">
+        <button className="btn btn-primary btn-small" onClick={() => void create()} title={kb('New note (⌘N)')}>
           <Plus size={14} /> New
         </button>
       </div>
       <div className="notes-list-search">
-        <SearchField ref={searchRef} value={search} onChange={setSearch} placeholder="Search notes  ⌘F" />
+        <SearchField ref={searchRef} value={search} onChange={setSearch} placeholder={kb('Search notes  ⌘F')} />
       </div>
       <div className="notes-list-body">
         {list.map((n) => (

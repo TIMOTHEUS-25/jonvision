@@ -8,6 +8,12 @@ interface Handlers {
 }
 
 export function buildAppMenu(h: Handlers): void {
+  // Windows: no menu bar (the window's title bar holds the nav); the app
+  // handles Ctrl shortcuts itself, and text fields handle copy/paste natively.
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null)
+    return
+  }
   const template: MenuItemConstructorOptions[] = [
     { role: 'appMenu' },
     {

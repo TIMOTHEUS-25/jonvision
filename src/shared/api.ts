@@ -33,6 +33,8 @@ export interface JvApi {
   /** The operator window has loaded; the splash can go. */
   appReady(): void
   showInFinder(path: string): void
+  /** 'darwin' (Mac) or 'win32' (Windows). */
+  platform: string
   library: {
     get(): Promise<LibrarySnapshot>
     /** Imports into `folderId` (or the top level). Dropped Finder folders become folders. */

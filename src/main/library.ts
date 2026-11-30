@@ -36,8 +36,13 @@ type Classified =
   | { type: MediaType; convert: null | 'sips' | 'afconvert' }
   | { reason: string }
 
+const IS_MAC = process.platform === 'darwin'
+
 function classify(ext: string): Classified {
   if (IMAGE_EXT.includes(ext)) return { type: 'image', convert: null }
+  // The converters are built into macOS; elsewhere these formats can't be used yet.
+  if (!IS_MAC && SIPS_EXT.includes(ext)) return { reason: 'save it as a JPG or PNG first' }
+  if (!IS_MAC && AFCONVERT_EXT.includes(ext)) return { reason: 'save it as an MP3 or WAV first' }
   if (VIDEO_EXT.includes(ext)) return { type: 'video', convert: null }
   if (AUDIO_EXT.includes(ext)) return { type: 'audio', convert: null }
   if (SIPS_EXT.includes(ext)) return { type: 'image', convert: 'sips' }
@@ -649,7 +654,7 @@ export class Library {
   /** Stores an image for use in notes (not added to the media library). */
   async addNoteImage(source: { path: string } | { bytes: Uint8Array; ext: string }): Promise<string> {
     const ext = ('path' in source ? path.extname(source.path).slice(1) : source.ext).toLowerCase()
-    const convert = SIPS_EXT.includes(ext)
+    const convert = IS_MAC && SIPS_EXT.includes(ext)
     if (!convert && !NOTE_IMAGE_EXT.includes(ext)) throw new Error('Not a picture')
     const rel = `Notes/images/${crypto.randomUUID()}.${convert ? 'jpg' : ext}`
     const dest = this.abs(rel)
