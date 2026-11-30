@@ -4,6 +4,11 @@ import { api } from './api'
 import { LoadingArea, Spinner } from './components/controls'
 import { NavBar } from './components/NavBar'
 import { QuickFind } from './components/QuickFind'
+import { YouTubePlayer } from './components/YouTubePlayer'
+import { useAmbience } from './stores/ambience'
+import { initDucking } from './stores/ducking'
+import { playPad } from './stores/soundboard'
+import { useYouTube } from './stores/youtube'
 import { MusicPage } from './pages/MusicPage'
 import { NotesPage } from './pages/NotesPage'
 import { PresentPage } from './pages/PresentPage'
@@ -18,13 +23,14 @@ import { getVisibleItems, openFolder, revealFolder } from './stores/views'
 
 export function OperatorApp(): React.JSX.Element {
   const page = useUI((s) => s.page)
+  const youtubeOpen = useYouTube((s) => s.playing !== null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     void (async () => {
       try {
         await Promise.all([useLibrary.getState().init(), useLive.getState().init()])
-        await Promise.all([useAudioOutput.getState().init(), useNotes.getState().init()])
+        await Promise.all([useAudioOutput.getState().init(), useNotes.getState().init(), initDucking()])
       } finally {
         // Let the splash screen go once the first real content can be drawn.
         requestAnimationFrame(() => api.appReady())
@@ -86,6 +92,8 @@ export function OperatorApp(): React.JSX.Element {
         }
         case 'quickFind':
           return ui.setQuickFind(true)
+        case 'playAmbience':
+          return void useAmbience.getState().play(event.id)
         case 'selectAll': {
           const el = document.activeElement
           if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return el.select()
@@ -107,7 +115,7 @@ export function OperatorApp(): React.JSX.Element {
   useShortcuts(searchRef)
 
   return (
-    <div className="app">
+    <div className={'app' + (youtubeOpen ? ' has-yt' : '')}>
       <LiveSync />
       <NavBar />
       <main className="page">
@@ -119,6 +127,7 @@ export function OperatorApp(): React.JSX.Element {
       </main>
       <DropOverlay />
       <QuickFind />
+      <YouTubePlayer />
       <Toasts />
     </div>
   )
@@ -168,6 +177,19 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>): void
           e.preventDefault()
           if (live.content?.type === 'video') live.video('toggle')
           else void useMusic.getState().toggle()
+          break
+        case '1':
+        case '2':
+        case '3':
+        case '4':
+        case '5':
+        case '6':
+        case '7':
+        case '8':
+        case '9':
+          // Sound effects, from any tab.
+          e.preventDefault()
+          playPad(Number(e.key) - 1)
           break
         case 'ArrowRight':
         case 'ArrowLeft': {

@@ -73,6 +73,7 @@ export async function runSmoke(opts: {
     presentation.setTestWindow(true)
     await wait(1500)
   }
+  await capture(presentation.win, '1b-output-holding-slide.png')
   presentation.win?.webContents.on('console-message', (e) => log('output console:', e.message))
   log('sound output setting shows', await js(`document.querySelector('.foot-row select option:checked')?.textContent ?? null`))
 
@@ -124,6 +125,7 @@ export async function runSmoke(opts: {
 
   await organisationChecks({ operator, library, presentation, capture, js })
   await notesChecks({ operator, library, capture, js, outDir })
+  await sessionChecks({ operator, library, presentation, capture, js })
 
   app.quit()
 }
@@ -369,4 +371,81 @@ async function organisationChecks(ctx: {
     log('Ocean Waves tags', library.get(ocean)?.tagIds.map((id) => library.tag(id)?.name))
   }
   await capture(operator, '11-after-drag.png')
+}
+
+/** Phase 4: show buttons in notes, text on screen, soundboard, ambience, YouTube. */
+async function sessionChecks(ctx: {
+  operator: BrowserWindow
+  library: Library
+  presentation: Presentation
+  capture: (win: BrowserWindow | null, name: string) => Promise<void>
+  js: (code: string) => Promise<unknown>
+}): Promise<void> {
+  const { operator, library, presentation, capture, js } = ctx
+  const wc = operator.webContents
+  const enter = (selector: string): Promise<unknown> =>
+    js(`document.querySelector(${JSON.stringify(selector)})?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`)
+
+  // A show button for the Tavern picture, added from the library picker.
+  wc.send('menu', { type: 'nav', page: 'notes' })
+  await wait(700)
+  await js(`document.querySelector('.note-content')?.focus()`)
+  await js(`[...document.querySelectorAll('.note-toolbar button')].find(b => b.textContent.includes('From library'))?.click()`)
+  await wait(400)
+  await wc.insertText('tavern')
+  await wait(300)
+  await enter('.qf-input input')
+  await wait(1200)
+  log('cue in note', await js(`[...document.querySelectorAll('.note-content .cue .cue-name')].map(e => e.textContent)`))
+  await js(`document.querySelector('.note-content .cue')?.click()`)
+  await wait(1500)
+  log('live after clicking cue', await js(`document.querySelector('.live-mini-name')?.textContent`))
+  await capture(operator, '15-note-with-cue.png')
+  const note = library.data.notes.find((n) => n.title === 'Session 4 prep')
+  if (note) log('cue saved in note file', (await library.readNote(note.id)).includes('data-cue='))
+
+  // Click inside the read-aloud quote and show it on screen.
+  await js(`(() => {
+    const p = document.querySelector('.note-content blockquote p')
+    if (!p) return
+    const range = document.createRange()
+    range.setStart(p.firstChild, 3)
+    range.collapse(true)
+    const sel = window.getSelection()
+    sel.removeAllRanges()
+    sel.addRange(range)
+  })()`)
+  await wait(300)
+  await js(`[...document.querySelectorAll('.note-toolbar button')].find(b => b.textContent.includes('Show on screen'))?.click()`)
+  await wait(1500)
+  log('live after show text', await js(`document.querySelector('.live-mini-name')?.textContent`))
+  await capture(presentation.win, '16-output-text.png')
+
+  // Sound effects: key 1 plays the first pad.
+  const glass = library.data.items.find((i) => i.name === 'Glass Chime')
+  const sub = library.data.items.find((i) => i.name === 'Submarine Ping')
+  if (glass && sub) library.setSoundboard([glass.id, sub.id])
+  await wait(400)
+  await js(`document.activeElement?.blur()`)
+  await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }))`)
+  await wait(300)
+  log('sound effects played', await js(`window.jvDebug.sfxPlayed()`))
+
+  // Ambience, started the way the right-click menu does.
+  if (sub) wc.send('menu', { type: 'playAmbience', id: sub.id })
+  wc.send('menu', { type: 'nav', page: 'music' })
+  await wait(1500)
+  log('ambience card', await js(`document.querySelector('.extra-card .extra-title')?.textContent ?? null`))
+
+  // YouTube: paste a link, the player appears and stays on screen.
+  await js(`document.querySelector('.yt-input input')?.focus()`)
+  await wc.insertText('https://www.youtube.com/watch?v=aqz-KE-bpKQ')
+  await enter('.yt-input input')
+  await wait(9000)
+  log('youtube saved', JSON.stringify(library.data.youtube.map((y) => y.title)))
+  log('youtube player', await js(`!!document.querySelector('.yt-float iframe')`))
+  await capture(operator, '17-music-page.png')
+  wc.send('menu', { type: 'nav', page: 'present' })
+  await wait(600)
+  await capture(operator, '18-present-with-youtube.png')
 }

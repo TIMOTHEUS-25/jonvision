@@ -31,6 +31,9 @@ const api: JvApi = {
     createTag: (name, color) => ipcRenderer.invoke('library:createTag', name, color),
     updateTag: (id, patch) => ipcRenderer.invoke('library:updateTag', id, patch),
     showTagMenu: (id) => ipcRenderer.send('library:tagMenu', id),
+    setSoundboard: (ids) => ipcRenderer.invoke('library:setSoundboard', ids),
+    addYouTube: (url) => ipcRenderer.invoke('library:addYouTube', url),
+    removeYouTube: (id) => ipcRenderer.invoke('library:removeYouTube', id),
     onChanged: on('library:changed'),
     onProgress: on('library:progress')
   },

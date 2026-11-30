@@ -5,7 +5,8 @@ import type { AppSettings } from '../shared/types'
 
 const DEFAULTS: AppSettings = {
   audioOutput: 'auto',
-  fadeMs: 500
+  fadeMs: 500,
+  duckMusic: true
 }
 
 /** Small JSON settings file in the app's userData folder. */

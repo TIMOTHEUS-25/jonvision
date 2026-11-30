@@ -1,10 +1,13 @@
-import { Music, Pause, Play, Plus, Repeat, Repeat1, SkipBack, SkipForward, Speaker } from 'lucide-react'
+import { CloudRainWind, Music, Pause, Play, Plus, Repeat, Repeat1, SkipBack, SkipForward, Speaker, Zap } from 'lucide-react'
 import { useMemo } from 'react'
 import { api } from '../api'
 import { LoadingArea, RenameInput, Scrubber, SearchField, Spinner, VolumeSlider } from '../components/controls'
+import { AmbienceCard, SoundboardCard, YouTubeCard } from '../components/MusicExtras'
 import { Equalizer } from '../components/NavBar'
 import { SoundOutputSelect } from '../components/SoundOutputSelect'
 import { formatTime, plural } from '../format'
+import { useAmbience } from '../stores/ambience'
+import { useDucking } from '../stores/ducking'
 import { filterItems, useLibrary } from '../stores/library'
 import { useMusic } from '../stores/music'
 import { importWithDialog, useUI } from '../stores/ui'
@@ -33,6 +36,9 @@ export function MusicPage({ searchRef }: { searchRef: React.Ref<HTMLInputElement
     cycleRepeat
   } = useMusic()
   const current = useLibrary((s) => (currentId ? s.byId.get(currentId) : undefined))
+  const board = useLibrary((s) => s.soundboard)
+  const ambienceId = useAmbience((s) => s.currentId)
+  const ducking = useDucking()
 
   const allTracks = useMemo(() => items.filter((i) => i.type === 'audio'), [items])
   const tracks = useMemo(() => filterItems(allTracks, 'audio', search), [allTracks, search])
@@ -44,7 +50,10 @@ export function MusicPage({ searchRef }: { searchRef: React.Ref<HTMLInputElement
       <div className="now-playing">
         <div className="np-art">{loading ? <Spinner size={26} delayed /> : playing ? <Equalizer /> : <Music size={34} />}</div>
         <div className="np-main">
-          <div className="np-label">{current ? (playing ? 'Now playing' : 'Paused') : 'Nothing playing'}</div>
+          <div className="np-label">
+            {current ? (playing ? 'Now playing' : 'Paused') : 'Nothing playing'}
+            {ducking.ducked && playing && <span className="np-ducked">Lowered for video</span>}
+          </div>
           <div className="np-title">{current?.name ?? 'Pick a track below'}</div>
           <div className="row np-scrub">
             <span className="time" data-testid="music-time">
@@ -74,8 +83,18 @@ export function MusicPage({ searchRef }: { searchRef: React.Ref<HTMLInputElement
           <Speaker size={14} />
           <span className="muted">Plays through</span>
           <SoundOutputSelect />
+          <label className="check" title="Turn music and ambience down while a video with sound plays">
+            <input type="checkbox" checked={ducking.enabled} onChange={(e) => ducking.setEnabled(e.target.checked)} />
+            Lower music under videos with sound
+          </label>
         </div>
       </div>
+
+      <div className="music-extras">
+        <AmbienceCard />
+        <SoundboardCard />
+      </div>
+      <YouTubeCard />
 
       <div className="toolbar">
         <h2 className="section-title">
@@ -132,6 +151,33 @@ export function MusicPage({ searchRef }: { searchRef: React.Ref<HTMLInputElement
                   )}
                 </span>
                 {isCurrent && !playing && <span className="muted small-text">Paused</span>}
+                {t.id === ambienceId && <span className="track-tag">Ambience</span>}
+                {board.includes(t.id) && <span className="track-tag">Pad {board.indexOf(t.id) + 1}</span>}
+                <span className="track-actions">
+                  <button
+                    className="icon-btn"
+                    title="Play as ambience (loops under the music)"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void useAmbience.getState().play(t.id)
+                    }}
+                  >
+                    <CloudRainWind size={14} />
+                  </button>
+                  <button
+                    className={'icon-btn' + (board.includes(t.id) ? ' on' : '')}
+                    title={board.includes(t.id) ? 'Remove from sound effects' : 'Add to sound effects'}
+                    disabled={!board.includes(t.id) && board.length >= 12}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void api.library.setSoundboard(
+                        board.includes(t.id) ? board.filter((id) => id !== t.id) : [...board, t.id]
+                      )
+                    }}
+                  >
+                    <Zap size={14} />
+                  </button>
+                </span>
               </div>
             )
           })

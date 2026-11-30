@@ -64,10 +64,23 @@ export interface Tag {
   color: string
 }
 
+/** A saved YouTube video or playlist. */
+export interface YouTubeLink {
+  id: string
+  url: string
+  title: string
+  videoId: string | null
+  listId: string | null
+  addedAt: number
+}
+
 export interface LibraryData {
   version: 1
   items: MediaItem[]
   notes: Note[]
+  /** Music items on the soundboard, in pad order (keys 1–9 play the first nine). */
+  soundboard: string[]
+  youtube: YouTubeLink[]
   folders: Folder[]
   tags: Tag[]
   /** Image shown on the presentation screen when nothing is live. */
@@ -111,11 +124,14 @@ export interface DisplayStatus {
 export interface LiveContent {
   /** Increments every time something new is sent to the screen. */
   showId: number
+  /** The library item shown, or '' for text. */
   itemId: string
-  type: 'image' | 'video'
+  type: 'image' | 'video' | 'text'
   url: string
   fit: FitMode
   loop: boolean
+  /** For type 'text': what to show, paragraphs separated by newlines. */
+  text?: string
 }
 
 export interface AudioSink {
@@ -147,6 +163,8 @@ export interface VideoStatus {
   ended: boolean
   /** Playing but waiting for data (buffering). */
   waiting: boolean
+  /** The video has a sound track (used to lower the music under it). */
+  hasAudio: boolean
   error: string | null
 }
 
@@ -155,6 +173,8 @@ export type AudioOutputSetting = 'auto' | 'system' | { id: string; label: string
 export interface AppSettings {
   audioOutput: AudioOutputSetting
   fadeMs: number
+  /** Lower music and ambience while a video with sound is playing. */
+  duckMusic: boolean
 }
 
 export type MenuEvent =
@@ -171,3 +191,4 @@ export type MenuEvent =
   | { type: 'openNote'; id: string }
   | { type: 'renameNote'; id: string }
   | { type: 'noteExported'; path: string }
+  | { type: 'playAmbience'; id: string }

@@ -14,7 +14,8 @@ import type {
   MediaItem,
   MediaType,
   Note,
-  Tag
+  Tag,
+  YouTubeLink
 } from '../shared/types'
 import type { ItemPatch, NotePatch } from '../shared/api'
 import { byName } from '../shared/tags'
@@ -46,7 +47,7 @@ function classify(ext: string): Classified {
 }
 
 function emptyLibrary(): LibraryData {
-  return { version: 1, items: [], notes: [], folders: [], tags: [], standbyId: null }
+  return { version: 1, items: [], notes: [], soundboard: [], youtube: [], folders: [], tags: [], standbyId: null }
 }
 
 /** Plain text from a note's HTML, for search and previews. */
@@ -384,6 +385,7 @@ export class Library {
     await shell.trashItem(this.abs(item.file)).catch((err) => console.warn('Could not trash', item.file, err))
     if (item.thumb) await fsp.rm(this.abs(item.thumb), { force: true })
     this.data.items = this.data.items.filter((i) => i.id !== id)
+    this.data.soundboard = this.data.soundboard.filter((s) => s !== id)
     this.missing.delete(id)
     if (this.data.standbyId === id) this.data.standbyId = null
     this.changed()
@@ -544,6 +546,28 @@ export class Library {
       if (on && !has) item.tagIds.push(tagId)
       if (!on && has) item.tagIds = item.tagIds.filter((t) => t !== tagId)
     }
+    this.changed()
+  }
+
+  // ---- soundboard & YouTube ----------------------------------------------------
+
+  setSoundboard(ids: string[]): void {
+    const audio = new Set(this.data.items.filter((i) => i.type === 'audio').map((i) => i.id))
+    this.data.soundboard = [...new Set(ids)].filter((id) => audio.has(id)).slice(0, 12)
+    this.changed()
+  }
+
+  addYouTube(link: Omit<YouTubeLink, 'id' | 'addedAt'>): YouTubeLink {
+    const existing = this.data.youtube.find((y) => y.videoId === link.videoId && y.listId === link.listId)
+    if (existing) return existing
+    const saved: YouTubeLink = { ...link, id: crypto.randomUUID(), addedAt: Date.now() }
+    this.data.youtube.unshift(saved)
+    this.changed()
+    return saved
+  }
+
+  removeYouTube(id: string): void {
+    this.data.youtube = this.data.youtube.filter((y) => y.id !== id)
     this.changed()
   }
 

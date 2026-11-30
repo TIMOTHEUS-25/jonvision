@@ -2463,3 +2463,422 @@ button.crumb:hover {
 .toast-action:hover {
   text-decoration: underline;
 }
+
+/* ---------- Phase 4: show buttons in notes ---------- */
+
+.cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+  margin: 1px 2px;
+  padding: 2px 4px 2px 3px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  font-size: 13px;
+  line-height: 1.3;
+  font-style: normal;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.cue:hover {
+  background: var(--surface-4);
+  border-color: rgba(242, 178, 76, 0.6);
+}
+
+.cue.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.cue-thumb {
+  width: 26px;
+  height: 18px;
+  object-fit: cover;
+  border-radius: 99px;
+  display: inline-block !important;
+}
+
+.cue-icon {
+  margin-left: 4px;
+  color: var(--accent);
+}
+
+.cue-name {
+  font-weight: 600;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cue-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.cue.live {
+  border-color: var(--live);
+  background: var(--live-soft);
+}
+
+.cue.live .cue-action {
+  background: var(--live);
+  color: #fff;
+}
+
+.cue.playing {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cue.missing {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.cue.missing .cue-action {
+  display: none;
+}
+
+.tb-labelled {
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.tb-show {
+  color: var(--accent);
+}
+
+/* ---------- Phase 4: text on screen ---------- */
+
+.stage {
+  container-type: size;
+}
+
+.stage-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #000;
+  background-size: cover;
+  background-position: center;
+}
+
+.stage-text::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.82));
+}
+
+.stage-text-inner {
+  position: relative;
+  max-width: 76cqw;
+  max-height: 80cqh;
+  overflow: hidden;
+  text-align: center;
+  color: #efe6d2;
+  font-family: 'Iowan Old Style', 'Palatino', 'Book Antiqua', Georgia, serif;
+  line-height: 1.38;
+  text-shadow: 0 0.2cqw 1.2cqw rgba(0, 0, 0, 0.9);
+}
+
+.stage-text-inner p {
+  margin: 0 0 0.55em;
+}
+
+.stage-text-inner p:last-child {
+  margin-bottom: 0;
+}
+
+/* ---------- Phase 4: music extras ---------- */
+
+.music-page {
+  overflow-y: auto;
+}
+
+.music-page .track-list {
+  flex: none;
+  overflow: visible;
+}
+
+.music-extras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 12px 18px 0;
+}
+
+.extra-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.youtube-card {
+  margin: 12px 18px 4px;
+}
+
+.extra-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.extra-head > svg {
+  color: var(--accent);
+}
+
+.extra-head .eq {
+  color: var(--accent);
+}
+
+.extra-note {
+  margin-left: auto;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-3);
+}
+
+.extra-title {
+  font-size: 15px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.extra-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.inline-icon {
+  vertical-align: -2px;
+  color: var(--accent);
+}
+
+.pads {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.pad {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  min-width: 0;
+}
+
+.pad span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad:hover {
+  background: var(--surface-4);
+}
+
+.pad:active {
+  transform: scale(0.97);
+}
+
+.pad.hit {
+  animation: padHit 0.45s ease;
+}
+
+@keyframes padHit {
+  0% {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  100% {
+    background: var(--surface-3);
+  }
+}
+
+.yt-input {
+  flex: 1;
+  width: auto;
+}
+
+.yt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.yt-row {
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+}
+
+.yt-row:hover,
+.yt-row.current {
+  background: var(--surface-3);
+}
+
+.yt-play {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.yt-play span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yt-row.current .yt-play {
+  color: var(--accent);
+}
+
+.yt-float {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  z-index: 55;
+  width: 320px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+
+.yt-float-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  background: var(--surface-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.yt-float-head svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.yt-float-head span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yt-float-head .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.yt-float iframe {
+  display: block;
+  width: 320px;
+  height: 180px;
+  border: 0;
+}
+
+.track-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.track-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.track:hover .track-actions {
+  opacity: 1;
+}
+
+.track-actions .icon-btn.on {
+  color: var(--accent);
+}
+
+.np-ducked {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--surface-4);
+  color: var(--text-2);
+  letter-spacing: 0.04em;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.check input {
+  accent-color: var(--accent);
+}
+
+/* Leave room so lists can scroll clear of the floating YouTube player. */
+.app.has-yt .music-page,
+.app.has-yt .sidebar,
+.app.has-yt .notes-list-body,
+.app.has-yt .library-body {
+  padding-bottom: 230px;
+}

@@ -58,7 +58,7 @@ function LiveMini(): React.JSX.Element | null {
     <div className="live-mini">
       <span className={'live-mini-dot' + (blackout ? ' off' : '')} />
       <button className="live-mini-name" onClick={() => useUI.getState().setPage('present')} title="Go to Present">
-        {blackout ? 'Blacked out' : (name ?? 'On screen')}
+        {blackout ? 'Blacked out' : content?.type === 'text' ? 'Text on screen' : (name ?? 'On screen')}
       </button>
       <button
         className={'icon-btn' + (blackout ? ' on' : '')}

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { byName, tagName } from '../../../shared/tags'
-import type { Folder, LibrarySnapshot, MediaItem, MediaType, Note, Tag } from '../../../shared/types'
+import type { Folder, LibrarySnapshot, MediaItem, MediaType, Note, Tag, YouTubeLink } from '../../../shared/types'
 import { api } from '../api'
 
 interface LibraryStore {
@@ -12,6 +12,8 @@ interface LibraryStore {
   standbyId: string | null
   notes: Note[]
   notesById: Map<string, Note>
+  soundboard: string[]
+  youtube: YouTubeLink[]
   folders: Folder[]
   foldersById: Map<string, Folder>
   /** Child folders of each folder (key null = top level), sorted by name. */
@@ -40,6 +42,8 @@ export const useLibrary = create<LibraryStore>((set) => {
       standbyId: s.data.standbyId,
       notes: s.data.notes ?? [],
       notesById: new Map((s.data.notes ?? []).map((n) => [n.id, n])),
+      soundboard: s.data.soundboard ?? [],
+      youtube: s.data.youtube ?? [],
       folders: s.data.folders,
       foldersById: new Map(s.data.folders.map((f) => [f.id, f])),
       childFolders,
@@ -57,6 +61,8 @@ export const useLibrary = create<LibraryStore>((set) => {
     standbyId: null,
     notes: [],
     notesById: new Map(),
+    soundboard: [],
+    youtube: [],
     folders: [],
     foldersById: new Map(),
     childFolders: new Map(),

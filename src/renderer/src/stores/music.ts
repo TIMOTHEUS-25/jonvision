@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { api, mediaUrl } from '../api'
+import { createFader, registerAudio } from '../audioRouting'
 import { clamp01 } from '../format'
 import { useLibrary } from './library'
 import { useUI } from './ui'
@@ -33,28 +34,14 @@ audio.preload = 'auto'
 
 const stored = (key: string, fallback: string): string => localStorage.getItem(`jv.music.${key}`) ?? fallback
 
-// Fades run on timers, not animation frames, so they finish even when the window is hidden.
-let fadeTimer: number | null = null
-function fadeTo(target: number, ms: number): Promise<void> {
-  if (fadeTimer !== null) window.clearInterval(fadeTimer)
-  const from = audio.volume
-  const start = performance.now()
-  return new Promise((resolve) => {
-    fadeTimer = window.setInterval(() => {
-      const t = Math.min(1, (performance.now() - start) / ms)
-      audio.volume = clamp01(from + (target - from) * t)
-      if (t >= 1) {
-        window.clearInterval(fadeTimer!)
-        fadeTimer = null
-        resolve()
-      }
-    }, 16)
-  })
-}
-function cancelFade(): void {
-  if (fadeTimer !== null) window.clearInterval(fadeTimer)
-  fadeTimer = null
-}
+const fader = createFader(audio)
+const fadeTo = fader.to
+const cancelFade = fader.cancel
+registerAudio(audio)
+
+// Lowered (e.g. 0.3) while a video with sound plays; see ducking.ts.
+let duck = 1
+const target = (): number => useMusic.getState().volume * duck
 
 // Each user action bumps this; async work checks it to avoid acting on stale intent.
 let action = 0
@@ -110,7 +97,7 @@ export const useMusic = create<MusicStore>((set, get) => ({
       useUI.getState().toast(`Couldn't play “${item.name}”`, { tone: 'warn' })
       return
     }
-    if (mine === action) void fadeTo(get().volume, 400)
+    if (mine === action) void fadeTo(target(), 400)
   },
 
   toggle: async () => {
@@ -131,7 +118,7 @@ export const useMusic = create<MusicStore>((set, get) => ({
         set({ playing: false })
         return
       }
-      if (mine === action) void fadeTo(get().volume, 300)
+      if (mine === action) void fadeTo(target(), 300)
     } else {
       wantPlaying = false
       set({ playing: false })
@@ -165,7 +152,7 @@ export const useMusic = create<MusicStore>((set, get) => ({
   setVolume: (volume) => {
     cancelFade()
     volume = clamp01(volume)
-    audio.volume = volume
+    audio.volume = volume * duck
     localStorage.setItem('jv.music.volume', String(volume))
     set({ volume })
   },
@@ -214,11 +201,9 @@ useLibrary.subscribe((lib) => {
   }
 })
 
-/** Routes music to an audio output ('' = Mac default). */
-export function setMusicSink(id: string): void {
-  const el = audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }
-  el.setSinkId?.(id).catch((err) => {
-    console.warn('Could not switch music output', err)
-    void el.setSinkId?.('')
-  })
+/** Lowers or restores the music (factor 0–1) with a gentle fade. */
+export function setMusicDuck(factor: number): void {
+  if (factor === duck) return
+  duck = factor
+  if (!audio.paused && useMusic.getState().playing) void fadeTo(target(), 700)
 }

@@ -78,18 +78,23 @@ export function LivePanel(): React.JSX.Element {
 
       <div className="now-showing">
         <div className="now-label">
-          {liveItem ? (
+          {content?.type === 'text' ? (
+            <>
+              <span className="dot-live" /> Text: “{(content.text ?? '').slice(0, 60)}
+              {(content.text ?? '').length > 60 ? '…' : ''}”
+            </>
+          ) : liveItem ? (
             <>
               <span className="dot-live" /> {liveItem.name}
             </>
           ) : standbyItem ? (
             <span className="muted">Standby: {standbyItem.name}</span>
           ) : (
-            <span className="muted">Nothing on screen</span>
+            <span className="muted">JonVision holding slide</span>
           )}
         </div>
 
-        {content && (
+        {content && content.type !== 'text' && (
           <div className="row">
             <Segmented<FitMode>
               value={content.fit}
@@ -124,7 +129,11 @@ export function LivePanel(): React.JSX.Element {
           <span className="muted">Sound</span>
           <SoundOutputSelect />
         </div>
-        {!standbyItem && <div className="foot-tip">Tip: right-click a picture → “Use as Standby Screen” to show it when nothing is live.</div>}
+        {!standbyItem && (
+          <div className="foot-tip">
+            Tip: right-click a picture → “Use as Standby Screen” to show your own picture instead of the holding slide.
+          </div>
+        )}
       </div>
     </aside>
   )

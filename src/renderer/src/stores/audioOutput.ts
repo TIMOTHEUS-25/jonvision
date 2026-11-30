@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { AudioOutputSetting, AudioSink, DisplayStatus } from '../../../shared/types'
 import { api } from '../api'
 import { useLive } from './live'
-import { setMusicSink } from './music'
+import { setAudioSink } from '../audioRouting'
 
 // Decides where sound goes. "Auto" sends music and video sound to the
 // presentation screen's own speakers (HDMI audio), found by matching the
@@ -82,7 +82,7 @@ export const useAudioOutput = create<AudioOutputStore>((set, get) => {
   const recompute = (): void => {
     const { setting, devices, resolved } = get()
     const next = compute(setting, devices, useLive.getState().status)
-    if (next.resolved.id !== resolved.id || next.resolved.label !== resolved.label) setMusicSink(next.resolved.id)
+    if (next.resolved.id !== resolved.id || next.resolved.label !== resolved.label) setAudioSink(next.resolved.id)
     set(next)
   }
 

@@ -5,6 +5,13 @@ import { useAudioOutput } from './audioOutput'
 import { useLibrary } from './library'
 import { useLive } from './live'
 
+/**
+ * The JonVision holding slide, shipped with the app (src/renderer/public). Shown
+ * on the players' screen when nothing is live and no standby picture is chosen.
+ * Relative, so it resolves for both windows in dev and in the packaged app.
+ */
+export const HOLDING_SLIDE_URL = new URL('holding.jpg', window.location.href.split('#')[0]).href
+
 /** Everything the presentation screen needs, combined from the stores. */
 export function useLiveState(): LiveState {
   const content = useLive((s) => s.content)
@@ -23,7 +30,9 @@ export function useLiveState(): LiveState {
   return useMemo(
     () => ({
       content,
-      standby: standbyFile ? { url: mediaUrl(standbyFile), fit: standbyFit } : null,
+      standby: standbyFile
+        ? { url: mediaUrl(standbyFile), fit: standbyFit }
+        : { url: HOLDING_SLIDE_URL, fit: 'contain' },
       blackout,
       videoMuted,
       videoVolume,

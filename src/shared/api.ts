@@ -13,6 +13,7 @@ import type {
   NoteExportFormat,
   Tag,
   VideoCommand,
+  YouTubeLink,
   VideoStatus
 } from './types'
 
@@ -53,6 +54,10 @@ export interface JvApi {
     createTag(name: string, color: string): Promise<Tag>
     updateTag(id: string, patch: { name?: string; color?: string }): Promise<void>
     showTagMenu(id: string): void
+    setSoundboard(ids: string[]): Promise<void>
+    /** Saves a YouTube link (looking up its title); throws if it isn't a YouTube link. */
+    addYouTube(url: string): Promise<YouTubeLink>
+    removeYouTube(id: string): Promise<void>
     onChanged(cb: (snapshot: LibrarySnapshot) => void): Unsubscribe
     onProgress(cb: (progress: ImportProgress) => void): Unsubscribe
   }

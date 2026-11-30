@@ -37,6 +37,8 @@ interface LiveStore {
   /** What a click on a library item does: pictures and video go live, music plays. */
   activate(item: MediaItem, list: MediaItem[]): void
   goLive(item: MediaItem): void
+  /** Shows text (a handout or read-aloud passage) on the players' screen. */
+  showText(text: string): void
   clear(): void
   toggleBlackout(): void
   setFit(fit: FitMode): void
@@ -101,6 +103,14 @@ export const useLive = create<LiveStore>((set, get) => ({
     })
     void api.library.update(item.id, { lastUsedAt: Date.now() })
   },
+
+  showText: (text) =>
+    set({
+      content: { showId: ++showCounter, itemId: '', type: 'text', url: '', fit: 'contain', loop: false, text },
+      blackout: false,
+      videoStatus: null,
+      loading: true
+    }),
 
   clear: () => set({ content: null, blackout: false, videoStatus: null, loading: false }),
 

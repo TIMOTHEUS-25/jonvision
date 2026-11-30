@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItemConstructorOptions, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItemConstructorOptions, screen, session, shell } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import type { ItemPatch } from '../shared/api'
@@ -8,6 +8,7 @@ import type { NoteExportFormat } from '../shared/types'
 import { createContextMenus } from './contextMenus'
 import { Library } from './library'
 import { exportNote } from './noteExport'
+import { describeYouTube } from './youtube'
 import { buildAppMenu } from './menu'
 import { Presentation } from './presentation'
 import { handleMediaProtocol, registerMediaScheme } from './protocol'
@@ -286,6 +287,9 @@ function registerIpc(): void {
   ipcMain.handle('library:renameFolder', (_e, id: string, name: string) => library.renameFolder(id, name))
   ipcMain.handle('library:moveFolder', (_e, id: string, parentId: string | null) => library.moveFolder(id, parentId))
   ipcMain.handle('library:createTag', (_e, name: string, color: string) => library.createTag(name, color))
+  ipcMain.handle('library:setSoundboard', (_e, ids: string[]) => library.setSoundboard(ids))
+  ipcMain.handle('library:addYouTube', async (_e, url: string) => library.addYouTube(await describeYouTube(url)))
+  ipcMain.handle('library:removeYouTube', (_e, id: string) => library.removeYouTube(id))
   ipcMain.handle('library:updateTag', (_e, id: string, patch: { name?: string; color?: string }) =>
     library.updateTag(id, patch)
   )
@@ -338,6 +342,17 @@ if (!app.requestSingleInstanceLock()) {
       // Automated checks only use a real second screen when explicitly asked to.
       ignoreExternal: Boolean(smokeDir) && !smokeExternal
     })
+
+    // YouTube's embedded player refuses to load without a referrer, and pages
+    // loaded from files don't send one; supply the player's own address.
+    session.defaultSession.webRequest.onBeforeSendHeaders(
+      { urls: ['https://www.youtube-nocookie.com/*', 'https://www.youtube.com/*'] },
+      (details, callback) => {
+        const headers = details.requestHeaders
+        if (!headers.Referer && !headers.referer) headers.Referer = 'https://www.youtube-nocookie.com/'
+        callback({ requestHeaders: headers })
+      }
+    )
 
     registerIpc()
     buildAppMenu({

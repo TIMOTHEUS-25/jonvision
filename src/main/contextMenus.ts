@@ -153,11 +153,26 @@ export function createContextMenus({ library, getWindow, send, exportNote }: Dep
       template.push({ label: `Remove from “${here.name}”`, click: () => library.removeFromFolder(itemIds, here.id) })
     }
 
+    if (items.every((i) => i.type === 'audio')) {
+      const board = library.data.soundboard
+      const allOnBoard = items.every((i) => board.includes(i.id))
+      template.push({ type: 'separator' })
+      if (single) template.push({ label: 'Play as Ambience', click: () => send({ type: 'playAmbience', id: single.id }) })
+      template.push({
+        label: allOnBoard ? 'Remove from Soundboard' : 'Add to Soundboard',
+        enabled: allOnBoard || board.length < 12,
+        click: () =>
+          library.setSoundboard(
+            allOnBoard ? board.filter((id) => !itemIds.includes(id)) : [...board, ...itemIds.filter((id) => !board.includes(id))]
+          )
+      })
+    }
+
     template.push({ type: 'separator' })
     if (single?.type === 'image') {
       const isStandby = library.data.standbyId === single.id
       template.push({
-        label: isStandby ? 'Stop Using as Standby Screen' : 'Use as Standby Screen',
+        label: isStandby ? 'Stop Using as Standby Screen (back to holding slide)' : 'Use as Standby Screen',
         click: () => library.setStandby(isStandby ? null : single.id)
       })
     }

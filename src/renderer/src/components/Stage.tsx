@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LiveContent, LiveState, VideoCommand, VideoStatus } from '../../../shared/types'
 import { clamp01 } from '../format'
+import { HOLDING_SLIDE_URL } from '../stores/liveState'
 
 // Renders what the players see. Used full size in the output window and
 // scaled down as the live mirror. New content fades in over the old.
@@ -102,6 +103,9 @@ export function Stage({
                 onReady={() => markReady(layer.uid, content.showId)}
               />
             )}
+            {content?.type === 'text' && (
+              <StageText text={content.text ?? ''} onReady={() => markReady(layer.uid, content.showId)} />
+            )}
             {!content && standby && (
               <StageImage url={standby.url} fit={standby.fit} onReady={() => markReady(layer.uid, null)} />
             )}
@@ -110,6 +114,27 @@ export function Stage({
         )
       })}
       <div className={'stage-blackout' + (live.blackout ? ' on' : '')} />
+    </div>
+  )
+}
+
+/** Text from a note (a handout, a letter, a title card), set large over the holding slide. */
+function StageText({ text, onReady }: { text: string; onReady: () => void }): React.JSX.Element {
+  const ready = useRef(onReady)
+  useEffect(() => ready.current(), [])
+  const n = text.length
+  // Shorter text, bigger letters. Sizes are relative to the screen, so the preview matches.
+  const size = n <= 40 ? 6.4 : n <= 120 ? 4.6 : n <= 300 ? 3.5 : n <= 600 ? 2.7 : 2.1
+  return (
+    <div className="stage-text" style={{ backgroundImage: `url("${HOLDING_SLIDE_URL}")` }}>
+      <div className="stage-text-inner" style={{ fontSize: `${size}cqw` }}>
+        {text
+          .split(/\n+/)
+          .filter((p) => p.trim())
+          .map((p, i) => (
+            <p key={i}>{p}</p>
+          ))}
+      </div>
     </div>
   )
 }
@@ -228,6 +253,7 @@ function StageVideo({
         paused: el.paused,
         ended: el.ended,
         waiting: !el.paused && !el.ended && el.readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
+        hasAudio: ((el as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount ?? 0) > 0,
         error: el.error ? describeError(el.error) : null
       })
     }

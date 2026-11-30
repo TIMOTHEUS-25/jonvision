@@ -45,6 +45,7 @@ img { max-width: 100%; height: auto; border-radius: 4px; }
 blockquote { margin: 10pt 0; padding: 2pt 0 2pt 12pt; border-left: 3px solid #c9a24a; color: #444; font-style: italic; }
 mark { background: #fff1a8; color: inherit; }
 hr { border: 0; border-top: 1px solid #ddd; margin: 16pt 0; }
+span[data-cue] { display: inline-block; padding: 0 7px; border: 1px solid #c9a24a; border-radius: 10px; font-size: 0.9em; color: #7a5a12; }
 ul[data-type="taskList"] { list-style: none; padding-left: 2pt; }
 ul[data-type="taskList"] li { display: flex; gap: 8px; align-items: flex-start; }
 ul[data-type="taskList"] li > label { margin-top: 3px; }

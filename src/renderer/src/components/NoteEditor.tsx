@@ -17,8 +17,10 @@ import {
   ListChecks,
   ListOrdered,
   Minus,
+  MonitorUp,
   MoreHorizontal,
   Quote,
+  SquareLibrary,
   Redo2,
   Star,
   Strikethrough,
@@ -33,9 +35,12 @@ import type { Note, NoteExportFormat } from '../../../shared/types'
 import { api, mediaUrl } from '../api'
 import { timeAgo } from '../format'
 import { folderTrail, useLibrary } from '../stores/library'
+import { useLive } from '../stores/live'
 import { useNotes } from '../stores/notes'
 import { useUI } from '../stores/ui'
 import { LoadingArea, Spinner } from './controls'
+import { LibraryPicker } from './LibraryPicker'
+import { MediaCue } from './MediaCue'
 
 const TEXT_COLORS = [
   { label: 'Default', value: '' },
@@ -151,6 +156,7 @@ function LoadedEditor({ note, initialHtml }: { note: Note; initialHtml: string }
           alwaysPreserveAspectRatio: true
         }
       }),
+      MediaCue,
       Placeholder.configure({ placeholder: 'Start writing… Paste or drop pictures straight in.' }),
       CharacterCount
     ],
@@ -344,6 +350,28 @@ function Toolbar({
   const saveState = useNotes((st) => st.saveState)
   const chain = (): ReturnType<Editor['chain']> => editor.chain().focus()
   const view = useNotes((st) => st.view)
+  const [picking, setPicking] = useState(false)
+
+  /** The selected text, or (with nothing selected) the read-aloud quote or paragraph the cursor is in. */
+  const showTextOnScreen = (): void => {
+    const { state } = editor
+    const { from, to, empty, $from } = state.selection
+    let text = ''
+    if (!empty) text = state.doc.textBetween(from, to, '\n', ' ')
+    else {
+      for (let d = $from.depth; d > 0 && !text; d--) {
+        const node = $from.node(d)
+        if (node.type.name === 'blockquote') text = node.textBetween(0, node.content.size, '\n', ' ')
+      }
+      if (!text) text = $from.parent.textContent
+    }
+    text = text.trim()
+    if (!text) {
+      useUI.getState().toast('Select some text first, or click inside a quote', { tone: 'warn' })
+      return
+    }
+    useLive.getState().showText(text)
+  }
 
   const btn = (active: boolean, title: string, onClick: () => void, icon: React.ReactNode, disabled = false): React.JSX.Element => (
     <button
@@ -444,6 +472,22 @@ function Toolbar({
       {btn(false, 'Divider', () => chain().setHorizontalRule().run(), <Minus size={16} />)}
       <span className="tb-sep" />
       {btn(false, 'Insert picture', () => void api.notes.pickImages().then(onInsertImages), <ImagePlus size={16} />)}
+      <button
+        className="tb-btn tb-labelled"
+        title="Add a picture, video or track from your library as a button you can click during the session"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setPicking(true)}
+      >
+        <SquareLibrary size={15} /> From library
+      </button>
+      <button
+        className="tb-btn tb-labelled tb-show"
+        title="Show the selected text (or the quote you're in) on the players' screen"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={showTextOnScreen}
+      >
+        <MonitorUp size={15} /> Show on screen
+      </button>
       <span className="tb-sep" />
       {btn(false, 'Undo (⌘Z)', () => chain().undo().run(), <Undo2 size={15} />, !s.canUndo)}
       {btn(false, 'Redo (⇧⌘Z)', () => chain().redo().run(), <Redo2 size={15} />, !s.canRedo)}
@@ -493,6 +537,23 @@ function Toolbar({
       >
         <MoreHorizontal size={16} />
       </button>
+      {picking && (
+        <LibraryPicker
+          onClose={() => {
+            setPicking(false)
+            editor.commands.focus()
+          }}
+          onPick={(item, mode) => {
+            setPicking(false)
+            chain()
+              .insertContent([
+                { type: 'mediaCue', attrs: { itemId: item.id, name: item.name, kind: item.type, mode } },
+                { type: 'text', text: ' ' }
+              ])
+              .run()
+          }}
+        />
+      )}
     </div>
   )
 }
