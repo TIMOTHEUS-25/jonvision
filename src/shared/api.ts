@@ -9,6 +9,8 @@ import type {
   LiveState,
   MediaItem,
   MenuEvent,
+  Note,
+  NoteExportFormat,
   Tag,
   VideoCommand,
   VideoStatus
@@ -18,10 +20,18 @@ type Unsubscribe = () => void
 
 export type ItemPatch = Partial<Pick<MediaItem, 'name' | 'settings' | 'favorite' | 'lastUsedAt'>>
 
+export interface NotePatch {
+  title?: string
+  html?: string
+  /** Plain text of the note, for the preview. */
+  text?: string
+}
+
 export interface JvApi {
   getPathForFile(file: File): string
   /** The operator window has loaded; the splash can go. */
   appReady(): void
+  showInFinder(path: string): void
   library: {
     get(): Promise<LibrarySnapshot>
     /** Imports into `folderId` (or the top level). Dropped Finder folders become folders. */
@@ -59,6 +69,23 @@ export interface JvApi {
     onLive(cb: (state: LiveState) => void): Unsubscribe
     onVideoCommand(cb: (cmd: VideoCommand) => void): Unsubscribe
     sendVideoStatus(status: VideoStatus): void
+  }
+  notes: {
+    create(folderId: string | null): Promise<Note>
+    /** The note's content as HTML. */
+    read(id: string): Promise<string>
+    save(id: string, patch: NotePatch): Promise<void>
+    /** Same as save, but finishes before returning (used when the window closes). */
+    saveSync(id: string, patch: NotePatch): void
+    /** Plain text of every note, for searching. */
+    texts(): Promise<Record<string, string>>
+    /** Stores an image for a note; returns its path inside the library folder. */
+    addImage(source: { path: string } | { bytes: Uint8Array; ext: string }): Promise<string>
+    /** Opens a file picker for images; returns their paths inside the library folder. */
+    pickImages(): Promise<string[]>
+    touch(id: string): void
+    showMenu(id: string, ctx: { folderId: string | null }): void
+    export(id: string, format: NoteExportFormat): Promise<string | null>
   }
   settings: {
     get(): Promise<AppSettings>

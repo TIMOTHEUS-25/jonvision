@@ -1,10 +1,13 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItemConstructorOptions, screen, shell } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import type { ItemPatch } from '../shared/api'
 import type { AppSettings, ImportProgress, LiveState, MenuEvent, VideoCommand, VideoStatus } from '../shared/types'
+import type { NotePatch } from '../shared/api'
+import type { NoteExportFormat } from '../shared/types'
 import { createContextMenus } from './contextMenus'
 import { Library } from './library'
+import { exportNote } from './noteExport'
 import { buildAppMenu } from './menu'
 import { Presentation } from './presentation'
 import { handleMediaProtocol, registerMediaScheme } from './protocol'
@@ -27,7 +30,7 @@ let presentation: Presentation
 let menus: ReturnType<typeof createContextMenus>
 let quitConfirmed = false
 
-function createWindow(options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
+function createWindow(options: Electron.BrowserWindowConstructorOptions, spellcheck = false): BrowserWindow {
   const win = new BrowserWindow({
     ...options,
     webPreferences: {
@@ -37,7 +40,7 @@ function createWindow(options: Electron.BrowserWindowConstructorOptions): Browse
       sandbox: true,
       backgroundThrottling: false,
       autoplayPolicy: 'no-user-gesture-required',
-      spellcheck: false
+      spellcheck
     }
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -151,8 +154,31 @@ function createOperator(): void {
     backgroundColor: '#111215',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 }
-  })
+  }, true)
   operator = win
+
+  // Right-click in text (notes, titles): spelling suggestions, then cut/copy/paste.
+  win.webContents.on('context-menu', (_e, params) => {
+    if (!params.isEditable) return
+    const template: MenuItemConstructorOptions[] = params.dictionarySuggestions
+      .slice(0, 5)
+      .map((word) => ({ label: word, click: () => win.webContents.replaceMisspelling(word) }))
+    if (params.misspelledWord) {
+      template.push({
+        label: 'Learn Spelling',
+        click: () => win.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord)
+      })
+    }
+    if (template.length) template.push({ type: 'separator' })
+    template.push(
+      { role: 'cut', enabled: params.editFlags.canCut },
+      { role: 'copy', enabled: params.editFlags.canCopy },
+      { role: 'paste', enabled: params.editFlags.canPaste },
+      { type: 'separator' },
+      { role: 'selectAll' }
+    )
+    Menu.buildFromTemplate(template).popup({ window: win })
+  })
 
   // Shown by revealOperator() when the page says it's ready; this is only a fallback.
   win.once('ready-to-show', () => setTimeout(revealOperator, 8000))
@@ -177,8 +203,56 @@ function createOperator(): void {
   loadView(win, 'operator')
 }
 
+async function runNoteExport(id: string, format: NoteExportFormat): Promise<string | null> {
+  try {
+    return await exportNote({ library, id, format, window: operator })
+  } catch (err) {
+    console.error('Export failed', err)
+    if (operator) {
+      void dialog.showMessageBox(operator, {
+        type: 'warning',
+        message: 'The note could not be exported.',
+        detail: String(err instanceof Error ? err.message : err)
+      })
+    }
+    return null
+  }
+}
+
 function registerIpc(): void {
   ipcMain.on('app:ready', () => revealOperator())
+  ipcMain.on('app:showInFinder', (_e, p: string) => shell.showItemInFolder(p))
+
+  ipcMain.handle('notes:create', (_e, folderId: string | null) => library.createNote(folderId))
+  ipcMain.handle('notes:read', (_e, id: string) => library.readNote(id))
+  ipcMain.handle('notes:save', (_e, id: string, patch: NotePatch) => library.saveNote(id, patch))
+  ipcMain.on('notes:saveSync', (e, id: string, patch: NotePatch) => {
+    try {
+      library.saveNoteSync(id, patch)
+    } catch (err) {
+      console.error('Could not save note', err)
+    }
+    e.returnValue = true
+  })
+  ipcMain.handle('notes:texts', () => library.noteTexts())
+  ipcMain.handle('notes:addImage', (_e, source: { path: string } | { bytes: Uint8Array; ext: string }) =>
+    library.addNoteImage(source)
+  )
+  ipcMain.handle('notes:pickImages', async () => {
+    if (!operator) return []
+    const r = await dialog.showOpenDialog(operator, {
+      title: 'Insert Picture',
+      buttonLabel: 'Insert',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif', 'heic', 'heif', 'tif', 'tiff'] }]
+    })
+    const out: string[] = []
+    for (const p of r.filePaths) out.push(await library.addNoteImage({ path: p }))
+    return out
+  })
+  ipcMain.on('notes:touch', (_e, id: string) => library.touchNote(id))
+  ipcMain.on('notes:menu', (_e, id: string, ctx: { folderId: string | null }) => menus.noteMenu(id, ctx))
+  ipcMain.handle('notes:export', (_e, id: string, format: NoteExportFormat) => runNoteExport(id, format))
   ipcMain.handle('library:get', () => library.snapshot())
   ipcMain.handle('library:import', (_e, paths: string[], folderId: string | null) =>
     library.importPaths(paths, folderId, sendProgress)
@@ -245,7 +319,13 @@ if (!app.requestSingleInstanceLock()) {
     library = new Library(root, (snapshot) => sendToOperator('library:changed', snapshot))
     await library.load()
     handleMediaProtocol(() => library.root)
-    menus = createContextMenus({ library, getWindow: () => operator, send: sendMenu })
+    menus = createContextMenus({
+      library,
+      getWindow: () => operator,
+      send: sendMenu,
+      exportNote: (id, format) =>
+        void runNoteExport(id, format).then((path) => path && sendMenu({ type: 'noteExported', path }))
+    })
 
     presentation = new Presentation({
       getOperator: () => operator,

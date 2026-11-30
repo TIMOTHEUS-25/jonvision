@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog, Menu, MenuItemConstructorOptions } from 'electron'
 import { byName, TAG_COLORS, tagColor, tagName } from '../shared/tags'
-import type { MenuEvent } from '../shared/types'
+import type { MediaItem, MenuEvent, Note, NoteExportFormat } from '../shared/types'
 import type { Library } from './library'
 
 // Native right-click menus for library items, folders and tags.
@@ -9,9 +9,10 @@ interface Deps {
   library: Library
   getWindow: () => BrowserWindow | null
   send: (event: MenuEvent) => void
+  exportNote: (id: string, format: NoteExportFormat) => void
 }
 
-export function createContextMenus({ library, getWindow, send }: Deps) {
+export function createContextMenus({ library, getWindow, send, exportNote }: Deps) {
   const popup = (template: MenuItemConstructorOptions[]): void => {
     const win = getWindow()
     if (win) Menu.buildFromTemplate(template).popup({ window: win })
@@ -46,6 +47,91 @@ export function createContextMenus({ library, getWindow, send }: Deps) {
     return response === 0
   }
 
+  /** Tags and Folders submenus, shared by pictures/videos/music and notes. */
+  function organiseMenus(members: (MediaItem | Note)[]): MenuItemConstructorOptions[] {
+    const ids = members.map((m) => m.id)
+    const tags = [...library.data.tags].sort((a, b) => byName(tagName(a), tagName(b)))
+    const folders = folderList()
+    return [
+      {
+        label: 'Tags',
+        submenu: [
+          ...tags.map((tag): MenuItemConstructorOptions => {
+            const all = members.every((m) => m.tagIds.includes(tag.id))
+            return {
+              label: `${tagColor(tag.color).emoji}  ${tagName(tag)}`,
+              type: 'checkbox',
+              checked: all,
+              click: () => library.setTag(ids, tag.id, !all)
+            }
+          }),
+          ...(tags.length ? [{ type: 'separator' } as const] : []),
+          { label: 'New Tag…', click: () => send({ type: 'newTag', itemIds: ids }) }
+        ]
+      },
+      {
+        label: 'Folders',
+        submenu: [
+          ...folders.map((f): MenuItemConstructorOptions => {
+            const all = members.every((m) => m.folderIds.includes(f.id))
+            return {
+              label: f.label,
+              type: 'checkbox',
+              checked: all,
+              click: () => (all ? library.removeFromFolder(ids, f.id) : library.addToFolder(ids, f.id, null))
+            }
+          }),
+          ...(folders.length ? [{ type: 'separator' } as const] : []),
+          {
+            label: 'New Folder…',
+            click: () => {
+              const folder = library.createFolder('New Folder', null)
+              library.addToFolder(ids, folder.id, null)
+              send({ type: 'renameFolder', id: folder.id })
+            }
+          }
+        ]
+      }
+    ]
+  }
+
+  function noteMenu(id: string, ctx: { folderId: string | null }): void {
+    const note = library.note(id)
+    if (!note) return
+    const here = ctx.folderId ? library.folder(ctx.folderId) : undefined
+    const template: MenuItemConstructorOptions[] = [
+      { label: 'Rename…', click: () => send({ type: 'renameNote', id }) },
+      {
+        label: note.favorite ? 'Remove from Favourites' : 'Add to Favourites',
+        click: () => library.setFavorite([id], !note.favorite)
+      },
+      ...organiseMenus([note])
+    ]
+    if (here && note.folderIds.includes(here.id)) {
+      template.push({ label: `Remove from “${here.name}”`, click: () => library.removeFromFolder([id], here.id) })
+    }
+    template.push(
+      { type: 'separator' },
+      { label: 'Export as PDF…', click: () => exportNote(id, 'pdf') },
+      { label: 'Export as Word Document…', click: () => exportNote(id, 'docx') },
+      { label: 'Export as Web Page…', click: () => exportNote(id, 'html') },
+      { label: 'Print…', click: () => exportNote(id, 'print') },
+      { type: 'separator' },
+      {
+        label: 'Delete Note…',
+        click: async () => {
+          const ok = await confirm(
+            `Delete “${note.title || 'Untitled note'}”?`,
+            'The note will be moved to the Trash.',
+            'Delete Note'
+          )
+          if (ok) await library.deleteNote(id)
+        }
+      }
+    )
+    popup(template)
+  }
+
   function itemMenu(ids: string[], ctx: { folderId: string | null }): void {
     const items = ids.map((id) => library.get(id)).filter((i) => i !== undefined)
     if (!items.length) return
@@ -60,48 +146,7 @@ export function createContextMenus({ library, getWindow, send }: Deps) {
       click: () => library.setFavorite(itemIds, !allFavourite)
     })
 
-    const tags = [...library.data.tags].sort((a, b) => byName(tagName(a), tagName(b)))
-    template.push({
-      label: 'Tags',
-      submenu: [
-        ...tags.map((tag): MenuItemConstructorOptions => {
-          const all = items.every((i) => i.tagIds.includes(tag.id))
-          return {
-            label: `${tagColor(tag.color).emoji}  ${tagName(tag)}`,
-            type: 'checkbox',
-            checked: all,
-            click: () => library.setTag(itemIds, tag.id, !all)
-          }
-        }),
-        ...(tags.length ? [{ type: 'separator' } as const] : []),
-        { label: 'New Tag…', click: () => send({ type: 'newTag', itemIds }) }
-      ]
-    })
-
-    const folders = folderList()
-    template.push({
-      label: 'Folders',
-      submenu: [
-        ...folders.map((f): MenuItemConstructorOptions => {
-          const all = items.every((i) => i.folderIds.includes(f.id))
-          return {
-            label: f.label,
-            type: 'checkbox',
-            checked: all,
-            click: () => (all ? library.removeFromFolder(itemIds, f.id) : library.addToFolder(itemIds, f.id, null))
-          }
-        }),
-        ...(folders.length ? [{ type: 'separator' } as const] : []),
-        {
-          label: 'New Folder…',
-          click: () => {
-            const folder = library.createFolder('New Folder', null)
-            library.addToFolder(itemIds, folder.id, null)
-            send({ type: 'renameFolder', id: folder.id })
-          }
-        }
-      ]
-    })
+    template.push(...organiseMenus(items))
 
     const here = ctx.folderId ? library.folder(ctx.folderId) : undefined
     if (here && items.some((i) => i.folderIds.includes(here.id))) {
@@ -198,5 +243,5 @@ export function createContextMenus({ library, getWindow, send }: Deps) {
     ])
   }
 
-  return { itemMenu, folderMenu, tagMenu }
+  return { itemMenu, noteMenu, folderMenu, tagMenu }
 }

@@ -30,6 +30,25 @@ export interface MediaItem {
   settings: ItemSettings
 }
 
+/** A note. Its text lives in its own file (Notes/<id>.html); this is the summary. */
+export interface Note {
+  id: string
+  /** May be empty: shown as "Untitled note". */
+  title: string
+  /** Path inside the library folder, e.g. "Notes/<id>.html". */
+  file: string
+  /** The first line or so of text, for the notes list. */
+  preview: string
+  folderIds: string[]
+  tagIds: string[]
+  favorite: boolean
+  createdAt: number
+  updatedAt: number
+  lastUsedAt: number | null
+}
+
+export type NoteExportFormat = 'pdf' | 'docx' | 'html' | 'print'
+
 export interface Folder {
   id: string
   name: string
@@ -48,6 +67,7 @@ export interface Tag {
 export interface LibraryData {
   version: 1
   items: MediaItem[]
+  notes: Note[]
   folders: Folder[]
   tags: Tag[]
   /** Image shown on the presentation screen when nothing is live. */
@@ -147,3 +167,7 @@ export type MenuEvent =
   | { type: 'newFolder' }
   | { type: 'quickFind' }
   | { type: 'selectAll' }
+  | { type: 'newNote' }
+  | { type: 'openNote'; id: string }
+  | { type: 'renameNote'; id: string }
+  | { type: 'noteExported'; path: string }

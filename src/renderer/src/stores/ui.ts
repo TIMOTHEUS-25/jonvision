@@ -21,6 +21,7 @@ export interface Toast {
   text: string
   detail?: string
   tone: 'info' | 'warn'
+  action?: { label: string; run: () => void }
 }
 
 interface UIStore {
@@ -59,7 +60,7 @@ interface UIStore {
   openNewTag(itemIds: string[]): void
   closeNewTag(): void
   setQuickFind(open: boolean): void
-  toast(text: string, opts?: { detail?: string; tone?: Toast['tone']; ms?: number }): void
+  toast(text: string, opts?: { detail?: string; tone?: Toast['tone']; ms?: number; action?: Toast['action'] }): void
   dismiss(id: number): void
   setProgress(p: ImportProgress | null): void
   highlight(ids: string[]): void
@@ -146,7 +147,7 @@ export const useUI = create<UIStore>((set, get) => ({
 
   toast: (text, opts = {}) => {
     const id = ++toastId
-    set({ toasts: [...get().toasts, { id, text, detail: opts.detail, tone: opts.tone ?? 'info' }] })
+    set({ toasts: [...get().toasts, { id, text, detail: opts.detail, tone: opts.tone ?? 'info', action: opts.action }] })
     window.setTimeout(() => get().dismiss(id), opts.ms ?? 4500)
   },
   dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),

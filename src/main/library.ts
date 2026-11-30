@@ -13,9 +13,10 @@ import type {
   LibrarySnapshot,
   MediaItem,
   MediaType,
+  Note,
   Tag
 } from '../shared/types'
-import type { ItemPatch } from '../shared/api'
+import type { ItemPatch, NotePatch } from '../shared/api'
 import { byName } from '../shared/tags'
 
 const execFileP = promisify(execFile)
@@ -45,8 +46,27 @@ function classify(ext: string): Classified {
 }
 
 function emptyLibrary(): LibraryData {
-  return { version: 1, items: [], folders: [], tags: [], standbyId: null }
+  return { version: 1, items: [], notes: [], folders: [], tags: [], standbyId: null }
 }
+
+/** Plain text from a note's HTML, for search and previews. */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<(br|\/p|\/h[1-6]|\/li|\/blockquote|\/div)[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+const preview = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 160)
+
+const NOTE_IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif']
 
 export class Library {
   data: LibraryData = emptyLibrary()
@@ -75,7 +95,7 @@ export class Library {
   }
 
   async load(): Promise<void> {
-    for (const dir of [...Object.values(TYPE_FOLDER), '.thumbs']) {
+    for (const dir of [...Object.values(TYPE_FOLDER), '.thumbs', 'Notes', 'Notes/images']) {
       await fsp.mkdir(path.join(this.root, dir), { recursive: true })
     }
 
@@ -374,13 +394,18 @@ export class Library {
     if (item) shell.showItemInFolder(this.abs(item.file))
   }
 
-  private items(ids: string[]): MediaItem[] {
+  /** Items and notes with these ids: both can be favourited, tagged and filed in folders. */
+  private members(ids: string[]): (MediaItem | Note)[] {
     const set = new Set(ids)
-    return this.data.items.filter((i) => set.has(i.id))
+    return [...this.data.items.filter((i) => set.has(i.id)), ...this.data.notes.filter((n) => set.has(n.id))]
+  }
+
+  private allMembers(): (MediaItem | Note)[] {
+    return [...this.data.items, ...this.data.notes]
   }
 
   setFavorite(ids: string[], on: boolean): void {
-    this.items(ids).forEach((i) => (i.favorite = on))
+    this.members(ids).forEach((i) => (i.favorite = on))
     this.changed()
   }
 
@@ -459,7 +484,7 @@ export class Library {
   deleteFolder(id: string): void {
     const gone = this.folderAndDescendants(id)
     this.data.folders = this.data.folders.filter((f) => !gone.has(f.id))
-    for (const item of this.data.items) item.folderIds = item.folderIds.filter((f) => !gone.has(f))
+    for (const item of this.allMembers()) item.folderIds = item.folderIds.filter((f) => !gone.has(f))
     this.changed()
   }
 
@@ -467,13 +492,13 @@ export class Library {
     const all = this.folderAndDescendants(id)
     return {
       subfolders: all.size - 1,
-      items: this.data.items.filter((i) => i.folderIds.some((f) => all.has(f))).length
+      items: this.allMembers().filter((i) => i.folderIds.some((f) => all.has(f))).length
     }
   }
 
   addToFolder(ids: string[], folderId: string, moveFrom: string | null): void {
     if (!this.folder(folderId)) return
-    for (const item of this.items(ids)) {
+    for (const item of this.members(ids)) {
       if (moveFrom && moveFrom !== folderId) item.folderIds = item.folderIds.filter((f) => f !== moveFrom)
       if (!item.folderIds.includes(folderId)) item.folderIds.push(folderId)
     }
@@ -481,7 +506,7 @@ export class Library {
   }
 
   removeFromFolder(ids: string[], folderId: string): void {
-    for (const item of this.items(ids)) item.folderIds = item.folderIds.filter((f) => f !== folderId)
+    for (const item of this.members(ids)) item.folderIds = item.folderIds.filter((f) => f !== folderId)
     this.changed()
   }
 
@@ -508,18 +533,126 @@ export class Library {
 
   deleteTag(id: string): void {
     this.data.tags = this.data.tags.filter((t) => t.id !== id)
-    for (const item of this.data.items) item.tagIds = item.tagIds.filter((t) => t !== id)
+    for (const item of this.allMembers()) item.tagIds = item.tagIds.filter((t) => t !== id)
     this.changed()
   }
 
   setTag(ids: string[], tagId: string, on: boolean): void {
     if (!this.tag(tagId)) return
-    for (const item of this.items(ids)) {
+    for (const item of this.members(ids)) {
       const has = item.tagIds.includes(tagId)
       if (on && !has) item.tagIds.push(tagId)
       if (!on && has) item.tagIds = item.tagIds.filter((t) => t !== tagId)
     }
     this.changed()
+  }
+
+  // ---- notes ----------------------------------------------------------------
+
+  note(id: string): Note | undefined {
+    return this.data.notes.find((n) => n.id === id)
+  }
+
+  createNote(folderId: string | null): Note {
+    const id = crypto.randomUUID()
+    const now = Date.now()
+    const note: Note = {
+      id,
+      title: '',
+      file: `Notes/${id}.html`,
+      preview: '',
+      folderIds: folderId && this.folder(folderId) ? [folderId] : [],
+      tagIds: [],
+      favorite: false,
+      createdAt: now,
+      updatedAt: now,
+      lastUsedAt: now
+    }
+    fs.writeFileSync(this.abs(note.file), '')
+    this.data.notes.push(note)
+    this.changed()
+    return note
+  }
+
+  async readNote(id: string): Promise<string> {
+    const note = this.note(id)
+    if (!note) return ''
+    return fsp.readFile(this.abs(note.file), 'utf8').catch(() => '')
+  }
+
+  private applyNotePatch(note: Note, patch: NotePatch): void {
+    if (patch.title !== undefined) note.title = patch.title.trim()
+    if (patch.text !== undefined) note.preview = preview(patch.text)
+    note.updatedAt = Date.now()
+    this.changed()
+  }
+
+  async saveNote(id: string, patch: NotePatch): Promise<void> {
+    const note = this.note(id)
+    if (!note) return
+    if (patch.html !== undefined) {
+      const tmp = this.abs(note.file) + '.tmp'
+      await fsp.writeFile(tmp, patch.html)
+      await fsp.rename(tmp, this.abs(note.file))
+    }
+    this.applyNotePatch(note, patch)
+  }
+
+  saveNoteSync(id: string, patch: NotePatch): void {
+    const note = this.note(id)
+    if (!note) return
+    if (patch.html !== undefined) {
+      const tmp = this.abs(note.file) + '.tmp'
+      fs.writeFileSync(tmp, patch.html)
+      fs.renameSync(tmp, this.abs(note.file))
+    }
+    this.applyNotePatch(note, patch)
+  }
+
+  touchNote(id: string): void {
+    const note = this.note(id)
+    if (!note) return
+    note.lastUsedAt = Date.now()
+    this.changed()
+  }
+
+  async noteTexts(): Promise<Record<string, string>> {
+    const out: Record<string, string> = {}
+    for (const note of this.data.notes) out[note.id] = htmlToText(await this.readNote(note.id))
+    return out
+  }
+
+  /** Stores an image for use in notes (not added to the media library). */
+  async addNoteImage(source: { path: string } | { bytes: Uint8Array; ext: string }): Promise<string> {
+    const ext = ('path' in source ? path.extname(source.path).slice(1) : source.ext).toLowerCase()
+    const convert = SIPS_EXT.includes(ext)
+    if (!convert && !NOTE_IMAGE_EXT.includes(ext)) throw new Error('Not a picture')
+    const rel = `Notes/images/${crypto.randomUUID()}.${convert ? 'jpg' : ext}`
+    const dest = this.abs(rel)
+    if ('path' in source) {
+      if (convert) await execFileP('sips', ['-s', 'format', 'jpeg', source.path, '--out', dest])
+      else await fsp.copyFile(source.path, dest, fs.constants.COPYFILE_FICLONE)
+    } else {
+      await fsp.writeFile(dest, Buffer.from(source.bytes))
+    }
+    return rel
+  }
+
+  async deleteNote(id: string): Promise<void> {
+    const note = this.note(id)
+    if (!note) return
+    const html = await this.readNote(id)
+    this.data.notes = this.data.notes.filter((n) => n.id !== id)
+    this.changed()
+    await shell.trashItem(this.abs(note.file)).catch(() => fsp.rm(this.abs(note.file), { force: true }))
+    // Remove pictures only this note used.
+    const images = new Set(html.match(/Notes\/images\/[^"'\s)]+/g) ?? [])
+    if (!images.size) return
+    for (const other of this.data.notes) {
+      const otherHtml = await this.readNote(other.id)
+      for (const img of [...images]) if (otherHtml.includes(img)) images.delete(img)
+    }
+    for (const img of images) await fsp.rm(this.abs(img), { force: true })
   }
 }
 

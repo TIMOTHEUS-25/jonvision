@@ -1,10 +1,11 @@
-import { CornerDownLeft, Folder as FolderIcon, Search } from 'lucide-react'
+import { CornerDownLeft, Folder as FolderIcon, NotebookPen, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { tagColor, tagName } from '../../../shared/tags'
 import { mediaUrl } from '../api'
 import { folderTrail, useLibrary } from '../stores/library'
 import { useLive } from '../stores/live'
 import { useMusic } from '../stores/music'
+import { noteTitle, useNotes } from '../stores/notes'
 import { QuickResult, quickFind } from '../stores/quickFind'
 import { useUI } from '../stores/ui'
 import { openFolder } from '../stores/views'
@@ -20,6 +21,10 @@ function activate(r: QuickResult): void {
   const ui = useUI.getState()
   ui.setQuickFind(false)
   if (r.kind === 'folder') return openFolder(r.folder.id)
+  if (r.kind === 'note') {
+    useNotes.getState().open(r.note.id)
+    return ui.setPage('notes')
+  }
   if (r.kind === 'tag') {
     ui.setPage('present')
     return ui.setView({ kind: 'tag', id: r.tag.id })
@@ -40,6 +45,8 @@ function QuickFindPanel(): React.JSX.Element {
   const items = useLibrary((s) => s.items)
   const folders = useLibrary((s) => s.folders)
   const tags = useLibrary((s) => s.tags)
+  const notes = useLibrary((s) => s.notes)
+  const noteTexts = useNotes((s) => s.texts)
   const foldersById = useLibrary((s) => s.foldersById)
   const tagsById = useLibrary((s) => s.tagsById)
   const liveId = useLive((s) => s.content?.itemId)
@@ -49,8 +56,8 @@ function QuickFindPanel(): React.JSX.Element {
   const close = (): void => useUI.getState().setQuickFind(false)
 
   const { title, results } = useMemo(
-    () => quickFind(query, { items, folders, tags, foldersById, tagsById }),
-    [query, items, folders, tags, foldersById, tagsById]
+    () => quickFind(query, { items, notes, noteTexts, folders, tags, foldersById, tagsById }),
+    [query, items, notes, noteTexts, folders, tags, foldersById, tagsById]
   )
 
   useEffect(() => setIndex(0), [query])
@@ -81,7 +88,7 @@ function QuickFindPanel(): React.JSX.Element {
           <input
             autoFocus
             value={query}
-            placeholder="Find a picture, video, track, folder or tag…"
+            placeholder="Find a picture, video, track, note, folder or tag…"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
           />
@@ -91,7 +98,7 @@ function QuickFindPanel(): React.JSX.Element {
           {title && results.length > 0 && <div className="qf-title">{title}</div>}
           {results.map((r, i) => (
             <div
-              key={`${r.kind}-${r.kind === 'item' ? r.item.id : r.kind === 'folder' ? r.folder.id : r.tag.id}`}
+              key={`${r.kind}-${r.kind === 'item' ? r.item.id : r.kind === 'note' ? r.note.id : r.kind === 'folder' ? r.folder.id : r.tag.id}`}
               className={'qf-row' + (i === index ? ' active' : '')}
               onMouseMove={() => setIndex(i)}
               onClick={() => activate(r)}
@@ -120,6 +127,18 @@ function QuickFindPanel(): React.JSX.Element {
                   </span>
                   {r.item.id === liveId && <span className="pill pill-live">LIVE</span>}
                   <span className="qf-action">{r.item.type === 'audio' ? 'Play' : 'Show'}</span>
+                </>
+              )}
+              {r.kind === 'note' && (
+                <>
+                  <span className="qf-thumb">
+                    <NotebookPen size={15} />
+                  </span>
+                  <span className="qf-main">
+                    <span className="qf-name">{noteTitle(r.note)}</span>
+                    <span className="qf-sub">Note{r.note.preview ? ` · ${r.note.preview}` : ''}</span>
+                  </span>
+                  <span className="qf-action">Open</span>
                 </>
               )}
               {r.kind === 'folder' && (

@@ -14,6 +14,7 @@ export function buildAppMenu(h: Handlers): void {
       label: 'File',
       submenu: [
         { label: 'Import Media…', accelerator: 'CmdOrCtrl+I', click: () => h.send({ type: 'import' }) },
+        { label: 'New Note', accelerator: 'CmdOrCtrl+N', click: () => h.send({ type: 'newNote' }) },
         { label: 'New Folder', accelerator: 'CmdOrCtrl+Shift+N', click: () => h.send({ type: 'newFolder' }) },
         { label: 'Show Library in Finder', click: h.openLibraryFolder },
         { type: 'separator' },

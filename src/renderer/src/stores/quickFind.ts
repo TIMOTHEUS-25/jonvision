@@ -1,8 +1,9 @@
 import { tagName } from '../../../shared/tags'
-import type { Folder, MediaItem, Tag } from '../../../shared/types'
+import type { Folder, MediaItem, Note, Tag } from '../../../shared/types'
 
 export type QuickResult =
   | { kind: 'item'; item: MediaItem; score: number }
+  | { kind: 'note'; note: Note; score: number }
   | { kind: 'folder'; folder: Folder; score: number }
   | { kind: 'tag'; tag: Tag; score: number }
 
@@ -30,7 +31,15 @@ function score(fields: { text: string; weight: number }[], words: string[]): num
 
 export function quickFind(
   query: string,
-  data: { items: MediaItem[]; folders: Folder[]; tags: Tag[]; foldersById: Map<string, Folder>; tagsById: Map<string, Tag> }
+  data: {
+    items: MediaItem[]
+    notes: Note[]
+    noteTexts: Map<string, string>
+    folders: Folder[]
+    tags: Tag[]
+    foldersById: Map<string, Folder>
+    tagsById: Map<string, Tag>
+  }
 ): { title: string; results: QuickResult[] } {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
 
@@ -73,6 +82,22 @@ export function quickFind(
     .sort((a, b) => b.score - a.score || (b.item.lastUsedAt ?? 0) - (a.item.lastUsedAt ?? 0))
     .slice(0, 30)
 
-  // Best match first; on a tie, pictures/videos/music come before folders and tags.
-  return { title: '', results: [...items, ...folders, ...tags].sort((a, b) => b.score - a.score) }
+  const notes: QuickResult[] = data.notes
+    .map((note) => {
+      const fields = [
+        { text: note.title || 'Untitled note', weight: 1 },
+        { text: data.noteTexts.get(note.id) ?? note.preview, weight: 0.5 }
+      ]
+      for (const id of note.tagIds) {
+        const tag = data.tagsById.get(id)
+        if (tag) fields.push({ text: tagName(tag), weight: 0.8 })
+      }
+      return { kind: 'note' as const, note, score: score(fields, words) }
+    })
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score || b.note.updatedAt - a.note.updatedAt)
+    .slice(0, 8)
+
+  // Best match first; on a tie, pictures/videos/music come first, then notes, folders and tags.
+  return { title: '', results: [...items, ...notes, ...folders, ...tags].sort((a, b) => b.score - a.score) }
 }

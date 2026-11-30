@@ -115,6 +115,7 @@ export const SearchField = forwardRef<
       <input
         ref={ref}
         value={value}
+        spellCheck={false}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -156,6 +157,7 @@ export function RenameInput({
     <input
       ref={ref}
       className="rename-input"
+      spellCheck={false}
       defaultValue={initial}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {

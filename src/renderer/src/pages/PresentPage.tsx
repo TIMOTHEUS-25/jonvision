@@ -1,4 +1,4 @@
-import { ChevronRight, Film, History, Image as ImageIcon, LayoutGrid, Music, Plus, Star, Upload, X } from 'lucide-react'
+import { ChevronRight, Film, History, Image as ImageIcon, LayoutGrid, Music, NotebookPen, Plus, Star, Upload, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { tagColor } from '../../../shared/tags'
 import { LoadingArea, Segmented, SearchField, Spinner } from '../components/controls'
@@ -6,6 +6,7 @@ import { LivePanel } from '../components/LivePanel'
 import { MediaGrid } from '../components/MediaGrid'
 import { Sidebar } from '../components/Sidebar'
 import { Filter, folderTrail, useLibrary } from '../stores/library'
+import { noteTitle, useNotes } from '../stores/notes'
 import { importWithDialog, Sort, useUI, View } from '../stores/ui'
 import { itemsInView, openFolder, useVisibleItems, viewName } from '../stores/views'
 
@@ -81,6 +82,7 @@ export function PresentPage({ searchRef }: { searchRef: React.Ref<HTMLInputEleme
           )}
         </div>
 
+        {view.kind === 'folder' && <FolderNotes folderId={view.id} />}
         <div
           className="library-body"
           onClick={(e) => {
@@ -99,6 +101,36 @@ export function PresentPage({ searchRef }: { searchRef: React.Ref<HTMLInputEleme
         </div>
       </section>
       <LivePanel />
+    </div>
+  )
+}
+
+/** Notes kept in this folder, one click away. */
+function FolderNotes({ folderId }: { folderId: string }): React.JSX.Element | null {
+  const allNotes = useLibrary((s) => s.notes)
+  const notes = useMemo(
+    () => allNotes.filter((n) => n.folderIds.includes(folderId)).sort((a, b) => b.updatedAt - a.updatedAt),
+    [allNotes, folderId]
+  )
+  if (!notes.length) return null
+  return (
+    <div className="folder-notes">
+      {notes.map((n) => (
+        <button
+          key={n.id}
+          className="folder-note"
+          title={`Open “${noteTitle(n)}” in Notes`}
+          onClick={() => {
+            const notesStore = useNotes.getState()
+            notesStore.setView({ kind: 'folder', id: folderId })
+            notesStore.open(n.id)
+            useUI.getState().setPage('notes')
+          }}
+        >
+          <NotebookPen size={13} />
+          <span>{noteTitle(n)}</span>
+        </button>
+      ))}
     </div>
   )
 }

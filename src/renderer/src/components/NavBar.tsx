@@ -1,5 +1,6 @@
-import { Music, NotebookPen, Pause, Play, Presentation, SkipBack, SkipForward } from 'lucide-react'
+import { EyeOff, Music, NotebookPen, Pause, Play, Presentation, SkipBack, SkipForward, X } from 'lucide-react'
 import { useLibrary } from '../stores/library'
+import { useLive } from '../stores/live'
 import { useMusic } from '../stores/music'
 import { Page, useUI } from '../stores/ui'
 import logo from '../assets/logo.png'
@@ -21,6 +22,7 @@ export function NavBar(): React.JSX.Element {
           <img src={logo} alt="" draggable={false} />
           JonVision
         </span>
+        {page !== 'present' && <LiveMini />}
       </div>
       <nav className="nav-tabs" role="tablist">
         {TABS.map(({ page: p, label, icon: Icon, key }) => (
@@ -41,6 +43,36 @@ export function NavBar(): React.JSX.Element {
         <MiniPlayer />
       </div>
     </header>
+  )
+}
+
+/** On the Music and Notes pages: what's on the players' screen, with Blackout and Clear to hand. */
+function LiveMini(): React.JSX.Element | null {
+  const content = useLive((s) => s.content)
+  const blackout = useLive((s) => s.blackout)
+  const connected = useLive((s) => s.status.mode !== 'none')
+  const name = useLibrary((s) => (content ? s.byId.get(content.itemId)?.name : undefined))
+  const { toggleBlackout, clear } = useLive.getState()
+  if (!connected || (!content && !blackout)) return null
+  return (
+    <div className="live-mini">
+      <span className={'live-mini-dot' + (blackout ? ' off' : '')} />
+      <button className="live-mini-name" onClick={() => useUI.getState().setPage('present')} title="Go to Present">
+        {blackout ? 'Blacked out' : (name ?? 'On screen')}
+      </button>
+      <button
+        className={'icon-btn' + (blackout ? ' on' : '')}
+        onClick={toggleBlackout}
+        title={blackout ? 'Show the screen again' : 'Blackout'}
+      >
+        <EyeOff size={14} />
+      </button>
+      {content && (
+        <button className="icon-btn" onClick={clear} title="Clear the screen">
+          <X size={14} />
+        </button>
+      )}
+    </div>
   )
 }
 

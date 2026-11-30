@@ -21,15 +21,20 @@ export function dragKind(e: React.DragEvent | DragEvent): DragKind {
   return null
 }
 
-export function startItemDrag(e: React.DragEvent, ids: string[], fromFolderId: string | null): void {
-  e.dataTransfer.setData(ITEMS, JSON.stringify({ ids, from: fromFolderId }))
+export function startItemDrag(
+  e: React.DragEvent,
+  ids: string[],
+  fromFolderId: string | null,
+  noun: 'item' | 'note' = 'item'
+): void {
+  e.dataTransfer.setData(ITEMS, JSON.stringify({ ids, from: fromFolderId, noun }))
   // Dragging out of a folder moves (hold ⌥ to copy); anywhere else it adds.
   if (fromFolderId) e.dataTransfer.setData(FROM_FOLDER, fromFolderId)
   e.dataTransfer.effectAllowed = 'copyMove'
   if (ids.length > 1) {
     const ghost = document.createElement('div')
     ghost.className = 'drag-ghost'
-    ghost.textContent = plural(ids.length, 'item')
+    ghost.textContent = plural(ids.length, noun)
     document.body.appendChild(ghost)
     e.dataTransfer.setDragImage(ghost, 16, 16)
     window.setTimeout(() => ghost.remove(), 0)
@@ -41,7 +46,7 @@ export function startFolderDrag(e: React.DragEvent, folderId: string): void {
   e.dataTransfer.effectAllowed = 'move'
 }
 
-function readItems(e: React.DragEvent): { ids: string[]; from: string | null } | null {
+function readItems(e: React.DragEvent): { ids: string[]; from: string | null; noun?: 'item' | 'note' } | null {
   try {
     return JSON.parse(e.dataTransfer.getData(ITEMS))
   } catch {
@@ -73,7 +78,7 @@ export async function dropOnFolder(e: React.DragEvent, folderId: string | null):
     if (!data?.ids.length) return
     const move = data.from && data.from !== folderId && !e.altKey ? data.from : null
     await api.library.addToFolder(data.ids, folderId, move)
-    ui.toast(`${move ? 'Moved' : 'Added'} ${plural(data.ids.length, 'item')} to “${name}”`)
+    ui.toast(`${move ? 'Moved' : 'Added'} ${plural(data.ids.length, data.noun ?? 'item')} to “${name}”`)
     if (move) ui.clearSelection()
   } else if (kind === 'folder') {
     const id = e.dataTransfer.getData(FOLDER)
@@ -95,7 +100,7 @@ export async function dropOnTag(e: React.DragEvent, tagId: string, tagLabel: str
   const data = readItems(e)
   if (!data?.ids.length) return
   await api.library.setTag(data.ids, tagId, true)
-  useUI.getState().toast(`Tagged ${plural(data.ids.length, 'item')} “${tagLabel}”`)
+  useUI.getState().toast(`Tagged ${plural(data.ids.length, data.noun ?? 'item')} “${tagLabel}”`)
 }
 
 export async function dropOnFavourites(e: React.DragEvent): Promise<void> {
@@ -104,7 +109,7 @@ export async function dropOnFavourites(e: React.DragEvent): Promise<void> {
   const data = readItems(e)
   if (!data?.ids.length) return
   await api.library.setFavorite(data.ids, true)
-  useUI.getState().toast(`Added ${plural(data.ids.length, 'item')} to Favourites`)
+  useUI.getState().toast(`Added ${plural(data.ids.length, data.noun ?? 'item')} to Favourites`)
 }
 
 /** Highlight state and handlers for a drop target. */

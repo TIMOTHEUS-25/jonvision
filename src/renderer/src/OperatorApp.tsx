@@ -12,6 +12,7 @@ import { useLibrary } from './stores/library'
 import { useLive } from './stores/live'
 import { useLiveState } from './stores/liveState'
 import { useMusic } from './stores/music'
+import { useNotes } from './stores/notes'
 import { currentFolderId, importPaths, importWithDialog, useUI } from './stores/ui'
 import { getVisibleItems, openFolder, revealFolder } from './stores/views'
 
@@ -23,7 +24,7 @@ export function OperatorApp(): React.JSX.Element {
     void (async () => {
       try {
         await Promise.all([useLibrary.getState().init(), useLive.getState().init()])
-        await useAudioOutput.getState().init()
+        await Promise.all([useAudioOutput.getState().init(), useNotes.getState().init()])
       } finally {
         // Let the splash screen go once the first real content can be drawn.
         requestAnimationFrame(() => api.appReady())
@@ -32,6 +33,10 @@ export function OperatorApp(): React.JSX.Element {
 
     const offMenu = api.onMenu((event) => {
       const ui = useUI.getState()
+      // Folder and tag editing happens in the sidebar, which Present and Notes both have.
+      const toSidebarPage = (): void => {
+        if (ui.page === 'music') ui.setPage('present')
+      }
       switch (event.type) {
         case 'import':
           return void importWithDialog()
@@ -42,22 +47,39 @@ export function OperatorApp(): React.JSX.Element {
         case 'renameFolder': {
           // Show the folder in the sidebar (expanding its parents) and name it in place.
           const folder = useLibrary.getState().foldersById.get(event.id)
-          if (folder?.parentId) openFolder(folder.parentId)
+          if (folder?.parentId && ui.page !== 'notes') openFolder(folder.parentId)
           revealFolder(event.id)
-          ui.setPage('present')
+          toSidebarPage()
           return ui.setRenamingFolder(event.id)
         }
         case 'renameTag':
-          ui.setPage('present')
+          toSidebarPage()
           return ui.setRenamingTag(event.id)
         case 'newTag':
-          ui.setPage('present')
+          toSidebarPage()
           return ui.openNewTag(event.itemIds)
+        case 'newNote':
+          ui.setPage('notes')
+          return void useNotes.getState().create()
+        case 'openNote':
+          ui.setPage('notes')
+          return useNotes.getState().open(event.id)
+        case 'renameNote':
+          ui.setPage('notes')
+          useNotes.getState().open(event.id)
+          return useNotes.getState().requestTitleFocus()
+        case 'noteExported': {
+          const path = event.path
+          return ui.toast(`Saved “${path.split('/').pop()}”`, {
+            action: { label: 'Show in Finder', run: () => api.showInFinder(path) }
+          })
+        }
         case 'newFolder': {
-          const parent = currentFolderId()
+          const notesView = useNotes.getState().view
+          const parent = ui.page === 'notes' ? (notesView.kind === 'folder' ? notesView.id : null) : currentFolderId()
           void api.library.createFolder('New Folder', parent).then((f) => {
             if (parent) useUI.getState().toggleExpanded(parent, true)
-            useUI.getState().setPage('present')
+            toSidebarPage()
             useUI.getState().setRenamingFolder(f.id)
           })
           return
@@ -67,6 +89,7 @@ export function OperatorApp(): React.JSX.Element {
         case 'selectAll': {
           const el = document.activeElement
           if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return el.select()
+          if (el instanceof HTMLElement && el.isContentEditable) return void document.execCommand('selectAll')
           if (ui.page === 'present') ui.selectAll(getVisibleItems().map((i) => i.id))
           return
         }
@@ -91,7 +114,7 @@ export function OperatorApp(): React.JSX.Element {
         <Suspense fallback={<LoadingArea />}>
           {page === 'present' && <PresentPage searchRef={searchRef} />}
           {page === 'music' && <MusicPage searchRef={searchRef} />}
-          {page === 'notes' && <NotesPage />}
+          {page === 'notes' && <NotesPage searchRef={searchRef} />}
         </Suspense>
       </main>
       <DropOverlay />
@@ -172,6 +195,7 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>): void
 
 function DropOverlay(): React.JSX.Element | null {
   const [dragging, setDragging] = useState(false)
+  const page = useUI((s) => s.page)
   const target = useLibrary((s) => {
     const id = currentFolderId()
     return id ? s.foldersById.get(id)?.name : undefined
@@ -216,7 +240,8 @@ function DropOverlay(): React.JSX.Element | null {
     }
   }, [])
 
-  if (!dragging) return null
+  // On the Notes page, pictures dropped on a note go into the note.
+  if (!dragging || page === 'notes') return null
   return (
     <div className="drop-overlay">
       <div className="drop-card">
@@ -267,6 +292,17 @@ function Toasts(): React.JSX.Element {
           <div>
             <div className="toast-text">{t.text}</div>
             {t.detail && <div className="toast-detail">{t.detail}</div>}
+            {t.action && (
+              <button
+                className="toast-action"
+                onClick={() => {
+                  t.action?.run()
+                  dismiss(t.id)
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
           </div>
           <button className="icon-btn toast-close" onClick={() => dismiss(t.id)} aria-label="Dismiss">
             <X size={12} />

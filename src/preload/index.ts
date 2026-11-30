@@ -12,6 +12,7 @@ function on<T>(channel: string) {
 const api: JvApi = {
   getPathForFile: (file) => webUtils.getPathForFile(file),
   appReady: () => ipcRenderer.send('app:ready'),
+  showInFinder: (path) => ipcRenderer.send('app:showInFinder', path),
   library: {
     get: () => ipcRenderer.invoke('library:get'),
     importPaths: (paths, folderId) => ipcRenderer.invoke('library:import', paths, folderId),
@@ -44,6 +45,18 @@ const api: JvApi = {
     onLive: on('live:state'),
     onVideoCommand: on('video:command'),
     sendVideoStatus: (status) => ipcRenderer.send('video:status', status)
+  },
+  notes: {
+    create: (folderId) => ipcRenderer.invoke('notes:create', folderId),
+    read: (id) => ipcRenderer.invoke('notes:read', id),
+    save: (id, patch) => ipcRenderer.invoke('notes:save', id, patch),
+    saveSync: (id, patch) => void ipcRenderer.sendSync('notes:saveSync', id, patch),
+    texts: () => ipcRenderer.invoke('notes:texts'),
+    addImage: (source) => ipcRenderer.invoke('notes:addImage', source),
+    pickImages: () => ipcRenderer.invoke('notes:pickImages'),
+    touch: (id) => ipcRenderer.send('notes:touch', id),
+    showMenu: (id, ctx) => ipcRenderer.send('notes:menu', id, ctx),
+    export: (id, format) => ipcRenderer.invoke('notes:export', id, format)
   },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),

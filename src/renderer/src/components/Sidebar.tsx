@@ -5,20 +5,33 @@ import type { Folder, Tag } from '../../../shared/types'
 import { api } from '../api'
 import { dropOnFavourites, dropOnFolder, dropOnTag, startFolderDrag, useDropTarget } from '../dnd'
 import { useLibrary } from '../stores/library'
+import { useNotes } from '../stores/notes'
 import { useUI, View } from '../stores/ui'
-import { openFolder } from '../stores/views'
+import { openFolder, revealFolder } from '../stores/views'
 import { RenameInput } from './controls'
+
+/** The Present page shows pictures/videos/music; the Notes page shows notes. Same folders and tags. */
+export type SidebarMode = 'media' | 'notes'
+
+function useSidebarView(mode: SidebarMode): [View, (view: View) => void] {
+  const mediaView = useUI((s) => s.view)
+  const notesView = useNotes((s) => s.view)
+  if (mode === 'notes') return [notesView, useNotes.getState().setView]
+  return [mediaView, useUI.getState().setView]
+}
 
 const sameView = (a: View, b: View): boolean =>
   a.kind === b.kind && (a.kind !== 'folder' && a.kind !== 'tag' ? true : a.id === (b as { id: string }).id)
 
-export function Sidebar(): React.JSX.Element {
-  const items = useLibrary((s) => s.items)
+export function Sidebar({ mode = 'media' }: { mode?: SidebarMode }): React.JSX.Element {
+  const mediaItems = useLibrary((s) => s.items)
+  const notes = useLibrary((s) => s.notes)
+  const items = mode === 'notes' ? notes : mediaItems
   const roots = useLibrary((s) => s.childFolders.get(null)) ?? []
   const tags = useLibrary((s) => s.tags)
-  const view = useUI((s) => s.view)
+  const [view, setView] = useSidebarView(mode)
   const newTag = useUI((s) => s.newTag)
-  const { setView, openNewTag } = useUI.getState()
+  const { openNewTag } = useUI.getState()
 
   const counts = useMemo(() => {
     const folder = new Map<string, number>()
@@ -42,13 +55,19 @@ export function Sidebar(): React.JSX.Element {
     useUI.getState().setRenamingFolder(folder.id)
   }
 
+  const selectFolder = (id: string): void => {
+    if (mode === 'media') return openFolder(id)
+    revealFolder(id)
+    setView({ kind: 'folder', id })
+  }
+
   return (
     <aside className="sidebar">
       <div className="side-section">
         <div className="side-heading">Library</div>
         <SideRow
           icon={<LayoutGrid size={15} />}
-          label="All"
+          label={mode === 'notes' ? 'All notes' : 'All'}
           count={items.length}
           active={view.kind === 'all'}
           onClick={() => setView({ kind: 'all' })}
@@ -79,7 +98,7 @@ export function Sidebar(): React.JSX.Element {
           </button>
         </div>
         {roots.map((f) => (
-          <FolderRow key={f.id} folder={f} depth={0} counts={counts.folder} view={view} />
+          <FolderRow key={f.id} folder={f} depth={0} counts={counts.folder} view={view} onSelect={selectFolder} />
         ))}
         {!roots.length && <div className="side-empty">Press + to make a folder, or drop a folder from Finder.</div>}
       </div>
@@ -93,10 +112,18 @@ export function Sidebar(): React.JSX.Element {
         </div>
         {newTag && <NewTagForm itemIds={newTag.itemIds} />}
         {tags.map((t) => (
-          <TagRow key={t.id} tag={t} count={counts.tag.get(t.id) ?? 0} active={sameView(view, { kind: 'tag', id: t.id })} />
+          <TagRow
+            key={t.id}
+            tag={t}
+            count={counts.tag.get(t.id) ?? 0}
+            active={sameView(view, { kind: 'tag', id: t.id })}
+            onSelect={() => setView({ kind: 'tag', id: t.id })}
+          />
         ))}
         {!tags.length && !newTag && (
-          <div className="side-empty">Tag things by colour or name: right-click anything → Tags.</div>
+          <div className="side-empty">
+            Tag things by colour or name: right-click {mode === 'notes' ? 'a note' : 'anything'} → Tags.
+          </div>
         )}
       </div>
     </aside>
@@ -152,12 +179,14 @@ function FolderRow({
   folder,
   depth,
   counts,
-  view
+  view,
+  onSelect
 }: {
   folder: Folder
   depth: number
   counts: Map<string, number>
   view: View
+  onSelect: (id: string) => void
 }): React.JSX.Element {
   const children = useLibrary((s) => s.childFolders.get(folder.id)) ?? []
   const expanded = useUI((s) => s.expanded.has(folder.id))
@@ -200,7 +229,7 @@ function FolderRow({
         }
         count={counts.get(folder.id)}
         active={active}
-        onClick={() => !renaming && openFolder(folder.id)}
+        onClick={() => !renaming && onSelect(folder.id)}
         onContextMenu={(e) => {
           e.preventDefault()
           api.library.showFolderMenu(folder.id)
@@ -210,12 +239,24 @@ function FolderRow({
         draggableProps={{ draggable: !renaming, onDragStart: (e) => startFolderDrag(e, folder.id) }}
       />
       {expanded &&
-        children.map((c) => <FolderRow key={c.id} folder={c} depth={depth + 1} counts={counts} view={view} />)}
+        children.map((c) => (
+          <FolderRow key={c.id} folder={c} depth={depth + 1} counts={counts} view={view} onSelect={onSelect} />
+        ))}
     </>
   )
 }
 
-function TagRow({ tag, count, active }: { tag: Tag; count: number; active: boolean }): React.JSX.Element {
+function TagRow({
+  tag,
+  count,
+  active,
+  onSelect
+}: {
+  tag: Tag
+  count: number
+  active: boolean
+  onSelect: () => void
+}): React.JSX.Element {
   const renaming = useUI((s) => s.renamingTagId === tag.id)
   const label = tagName(tag)
   const drop = useDropTarget(['items'], (e) => void dropOnTag(e, tag.id, label))
@@ -238,7 +279,7 @@ function TagRow({ tag, count, active }: { tag: Tag; count: number; active: boole
       }
       count={count}
       active={active}
-      onClick={() => !renaming && useUI.getState().setView({ kind: 'tag', id: tag.id })}
+      onClick={() => !renaming && onSelect()}
       onContextMenu={(e) => {
         e.preventDefault()
         api.library.showTagMenu(tag.id)
