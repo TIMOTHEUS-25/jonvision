@@ -8,9 +8,9 @@ A simple presenter for running D&D sessions. The laptop shows the controls; a se
 
 **Mac:** open `JonVision-0.5.0-mac.dmg` and drag **JonVision** into **Applications**.
 
-- The first time you open it, macOS will say it can't check the developer. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+- The first time you open it, macOS will say it can't check the developer: click **Done**. Go to **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway** next to JonVision, then **Open Anyway** again. Right-click → Open no longer works on recent macOS, and the button only appears for about an hour after you try to open the app. You only do this once.
 - If macOS says the app is "damaged", open Terminal and run `xattr -cr /Applications/JonVision.app`, then open it again.
-- When asked, allow access to your Documents folder. Your library lives in `Documents/JonVision Library`.
+- When asked, allow access to your Documents folder. Your library lives in `Documents/JonVision Library`. If you clicked **Don't Allow**, turn on **Documents** for JonVision in **System Settings → Privacy & Security → Files & Folders**.
 
 **Windows:** run `JonVision-Setup-0.5.0.exe`. It installs straight away (no admin needed) and adds JonVision to the Start menu and desktop.
 

@@ -130,6 +130,48 @@ function closeSplash(): void {
   }, 16)
 }
 
+/** Explains why JonVision can't start and quits, rather than leaving the splash up forever. */
+async function failStartup(message: string, detail: string, settingsUrl?: string): Promise<void> {
+  console.error(message, detail)
+  if (smokeDir) return app.exit(1)
+  // Hide rather than close: closing the last window would quit before the message shows.
+  if (splash && !splash.isDestroyed()) splash.hide()
+  const buttons = settingsUrl ? ['Open System Settings', 'Quit'] : ['Quit']
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    message,
+    detail,
+    buttons,
+    defaultId: 0,
+    cancelId: buttons.length - 1
+  })
+  if (settingsUrl && response === 0) await shell.openExternal(settingsUrl).catch(() => {})
+  app.exit(1)
+}
+
+/** Opens the library, or explains what's wrong and quits. Returns false if JonVision can't go on. */
+async function loadLibrary(root: string): Promise<boolean> {
+  try {
+    await library.load()
+    return true
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    const reason = err instanceof Error ? err.message : String(err)
+    // macOS answers EPERM when someone clicked Don't Allow on the Documents folder prompt.
+    if (process.platform === 'darwin' && !process.env.JONVISION_LIBRARY && (code === 'EPERM' || code === 'EACCES')) {
+      await failStartup(
+        'JonVision needs access to your Documents folder',
+        'Your library is kept in Documents › JonVision Library, but macOS isn’t letting JonVision use the Documents folder.\n\n' +
+          'In System Settings, go to Privacy & Security › Files & Folders, turn on Documents under JonVision, then open JonVision again.',
+        'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders'
+      )
+    } else {
+      await failStartup('JonVision couldn’t open its library', `${root}\n\n${reason}`)
+    }
+    return false
+  }
+}
+
 function sendToOperator(channel: string, payload: unknown): void {
   if (operator && !operator.isDestroyed()) operator.webContents.send(channel, payload)
 }
@@ -331,7 +373,7 @@ if (!app.requestSingleInstanceLock()) {
     settings.load()
     const root = process.env.JONVISION_LIBRARY || path.join(app.getPath('documents'), 'JonVision Library')
     library = new Library(root, (snapshot) => sendToOperator('library:changed', snapshot))
-    await library.load()
+    if (!(await loadLibrary(root))) return
     handleMediaProtocol(() => library.root)
     menus = createContextMenus({
       library,
@@ -384,7 +426,7 @@ if (!app.requestSingleInstanceLock()) {
         })
       })
     }
-  })
+  }).catch((err) => failStartup('JonVision couldn’t start', err instanceof Error ? err.message : String(err)))
 
   app.on('window-all-closed', () => app.quit())
   app.on('will-quit', () => {
